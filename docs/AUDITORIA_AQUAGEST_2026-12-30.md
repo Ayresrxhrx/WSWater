@@ -4,9 +4,12 @@
 
 - Repositório: `Ayresrxhrx/WSWater`
 - Branch: `aquagest-foundation`
-- Código do terminal: `33c8711770bbe85760f0c1806b68e9d0f7eef7c1`\n- Migração final de segurança financeira: `33ad0776195e7db9be9820656c857ad4cd3bb0c8`
+- Código do terminal: `33c8711770bbe85760f0c1806b68e9d0f7eef7c1`
+- Migração final de segurança financeira: `33ad0776195e7db9be9820656c857ad4cd3bb0c8`
 - Backend Supabase: projecto `ylzoartytjekefblrmko`
-- CI TypeScript/Vite: sucesso no commit do terminal `33c8711770bbe85760f0c1806b68e9d0f7eef7c1` e na migração final `33ad0776195e7db9be9820656c857ad4cd3bb0c8` (run `52850389681`).\n- Verificação `node --check electron/main.cjs`: sucesso no CI e no job Windows.\n- Instalador Windows: sucesso no run `52849854401`, commit `8856e554b85c954de2beabbe7d17fdb01f15467b`; o empacotamento do commit de UI `33c8711770bbe85760f0c1806b68e9d0f7eef7c1` ainda estava em execução na última consulta.
+- CI TypeScript/Vite: sucesso no commit do terminal `33c8711770bbe85760f0c1806b68e9d0f7eef7c1` (run `52850281581`) e na migração final `33ad0776195e7db9be9820656c857ad4cd3bb0c8` (run `52850389681`).
+- Verificação `node --check electron/main.cjs`: sucesso no CI e no job Windows.
+- Instalador Windows: sucesso no run `52849854401`, commit `8856e554b85c954de2beabbe7d17fdb01f15467b`; o instalador da revisão de UI `33c8711770bbe85760f0c1806b68e9d0f7eef7c1` terminou com sucesso no run `52850281555` e publicou o artefacto `18282606162`.
 - Migrações SQL desta revisão aplicadas ao projecto Supabase.
 
 ## Melhorias implementadas no recebimento
@@ -22,7 +25,8 @@ O fluxo antigo pedia primeiro uma factura. O terminal foi reorganizado para come
 7. Métodos: numerário, M-Pesa, e-Mola, mKesh, cartão, transferência bancária e outro.
 8. Para numerário, cálculo do troco e validação do montante entregue.
 9. Para pagamentos electrónicos, referência obrigatória antes do registo.
-10. Emissão de recibo com número, método, referência, facturas abrangidas e discriminação dos valores.\n11. Estado da última leitura visível no terminal (validada, por validar ou rejeitada), para o operador não confundir uma leitura submetida com uma leitura aprovada.
+10. Emissão de recibo com número, método, referência, facturas abrangidas e discriminação dos valores.
+11. Estado da última leitura visível no terminal (validada, por validar ou rejeitada), para o operador não confundir uma leitura submetida com uma leitura aprovada.
 
 ## Integridade financeira
 
@@ -36,7 +40,8 @@ A função `public.record_customer_payment` é um wrapper SECURITY INVOKER; a im
 - distribui pagamentos de dívida total pelas facturas mais antigas primeiro;
 - actualiza pagamentos e saldos das facturas na mesma transacção;
 - calcula e guarda o troco;
-- utiliza uma chave de idempotência para impedir a repetição do mesmo recebimento após falhas de rede;\n- bloqueia também a reutilização de uma referência electrónica já usada num recibo da mesma organização e método;
+- utiliza uma chave de idempotência para impedir a repetição do mesmo recebimento após falhas de rede;
+- bloqueia também a reutilização de uma referência electrónica já usada num recibo da mesma organização e método;
 - grava auditoria do recibo.
 
 Foram retiradas as permissões directas de INSERT, UPDATE e DELETE da role authenticated nas tabelas `payments` e `payment_receipts`. As alterações passam pelos RPCs autorizados. O RPC legado `record_payment` foi retirado da role `authenticated`; os pagamentos faseados continuam a usar o RPC específico do plano.
@@ -49,7 +54,9 @@ Foram retiradas as permissões directas de INSERT, UPDATE e DELETE da role authe
 - Migrações: aplicadas no Supabase; funções, tabela de recibos e permissões verificadas por introspecção SQL.
 - RLS: a auditoria deixou de reportar avisos de políticas sobrepostas nestas tabelas.
 - Permissões: verificado que `authenticated` já não tem permissão directa para inserir ou actualizar linhas de pagamentos.
-- Segurança do RPC: o endpoint público é invoker-safe e delega a operação para a implementação privada com validação explícita.\n- RPC legado: `record_payment` já não pode ser executado por `authenticated`; foi removido o caminho de escrita antigo sem recibo.\n- Duplicação de referência: o servidor bloqueia a reutilização de referência M-Pesa, e-Mola, mKesh, cartão ou transferência no mesmo método e organização.
+- Segurança do RPC: o endpoint público é invoker-safe e delega a operação para a implementação privada com validação explícita.
+- RPC legado: `record_payment` já não pode ser executado por `authenticated`; foi removido o caminho de escrita antigo sem recibo.
+- Duplicação de referência: o servidor bloqueia a reutilização de referência M-Pesa, e-Mola, mKesh, cartão ou transferência no mesmo método e organização.
 - Electron: mantém `contextIsolation: true`, `nodeIntegration: false` e `sandbox: true`; a navegação interna foi limitada à página local e a permissão de geolocalização foi restringida à origem da aplicação.
 
 ### Erros encontrados e corrigidos
