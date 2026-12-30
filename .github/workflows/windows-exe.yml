@@ -15,7 +15,7 @@ on:
       - '.github/workflows/windows-exe.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
