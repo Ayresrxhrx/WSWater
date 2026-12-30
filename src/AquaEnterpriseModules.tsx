@@ -162,6 +162,7 @@ function EnterpriseWorkspace({org,role,config}:{org:{id:string;name:string};role
   <div className="heading"><div><small>AQUAGEST ENTERPRISE</small><h1>{config.title}</h1><p>{config.desc}</p></div><div className="exp-head-actions"><button className="secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button><button className="secondary" onClick={exportCsv}><Download size={15}/> CSV</button><button className="secondary" onClick={()=>window.print()}><Printer size={15}/> PDF / Imprimir</button>{allowed&&<button className="primary" onClick={openNew}><Plus size={15}/> Novo registo</button>}{current.action==='transfer'&&['owner','admin','manager','technician'].includes(role)&&<button className="primary" onClick={()=>{SV({quantity:'',from:'',to:'',item:'',notes:''});SP(true)}}><ArrowRightLeft size={15}/> Transferir stock</button>}</div></div>
   {config.sections.length>1&&<div className="aqua-subnav">{config.sections.map(s=><button key={s.key} className={active===s.key?'active':''} onClick={()=>{A(s.key);Q('');E('');N('')}}>{s.label}</button>)}</div>}
   {config.title.includes('Bancos')&&<AccountingTools org={org} active={active} onSaved={load}/>}
+  {active==='bank-transactions'&&<BankStatementImport org={org} onImported={load}/>}
   {config.title.includes('Facturação recorrente')&&<div className="exp-toolbar"><span>Gera rascunhos para revisão. As multas são aplicadas apenas uma vez por factura elegível.</span><div><button className="secondary" disabled={busy} onClick={()=>runBilling('generate_recurring_invoices')}>Gerar facturas vencidas</button><button className="secondary" disabled={busy} onClick={()=>runBilling('apply_late_fees')}>Aplicar multas</button></div></div>}
   {notice&&<div className="exp-notice"><CheckCircle2 size={16}/>{notice}</div>}{error&&<div className="aqua-error"><AlertTriangle size={16}/>{error}</div>}
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>{current.label}</b><small>{filtered.length} registo(s)</small></div><div className="exp-search"><Search size={15}/><input value={query} onChange={e=>Q(e.target.value)} placeholder="Pesquisar…"/></div></div>
@@ -174,6 +175,65 @@ function EnterpriseWorkspace({org,role,config}:{org:{id:string;name:string};role
  </div>;}
 
 
+
+
+function BankStatementImport({org,onImported}:{org:{id:string;name:string};onImported:()=>void}){
+ const [accounts,A]=useState<any[]>([]),[account,Account]=useState(''),[file,FileValue]=useState<File|null>(null),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+ useEffect(()=>{let alive=true;void supabase!.from('bank_accounts').select('id,account_name,bank_name').eq('org_id',org.id).eq('is_active',true).order('account_name').then(({data,error})=>{if(!alive)return;if(error)E(error.message);A(data||[])});return()=>{alive=false}},[org.id]);
+ const parseRows=(raw:string)=>{
+  const first=raw.split(/\r?\n/)[0]||'',delimiter=([';',',','\t'].sort((a,b)=>first.split(b).length-first.split(a).length)[0]);
+  const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
+  for(let i=0;i<raw.length;i++){const ch=raw[i];if(ch==='"'){if(quoted&&raw[i+1]==='"'){cell+='"';i++}else quoted=!quoted}else if(ch===delimiter&&!quoted){row.push(cell.trim());cell=''}else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&raw[i+1]==='\n')i++;row.push(cell.trim());if(row.some(x=>x!==''))rows.push(row);row=[];cell=''}else cell+=ch}
+  row.push(cell.trim());if(row.some(x=>x!==''))rows.push(row);
+  return rows;
+ };
+ const normalDate=(value:string)=>{
+  const v=value.trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;
+  const m=v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);if(!m)return '';
+  const year=m[3].length===2?'20'+m[3]:m[3];return year+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+ };
+ const number=(value:string)=>{
+  let v=value.trim().replace(/\s/g,'').replace(/[^\d,.-]/g,'');if(!v)return NaN;
+  const comma=v.lastIndexOf(','),dot=v.lastIndexOf('.');
+  if(comma>=0&&dot>=0){if(comma>dot)v=v.replace(/\./g,'').replace(',','.');else v=v.replace(/,/g,'')}
+  else if(comma>=0)v=v.replace(/\./g,'').replace(',','.');
+  const result=Number(v);return Number.isFinite(result)?result:NaN;
+ };
+ const importFile=async(e:FormEvent)=>{
+  e.preventDefault();if(!account||!file){E('Selecciona a conta bancária e o ficheiro CSV.');return}
+  B(true);E('');N('');
+  try{
+   if(file.size>5*1024*1024)throw new Error('O ficheiro deve ter no máximo 5 MB.');
+   const raw=await file.text();const parsed=parseRows(raw);
+   if(parsed.length<2)throw new Error('O CSV tem de conter uma linha de cabeçalho e pelo menos um movimento.');
+   const headers=parsed[0].map(x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,''));
+   const find=(aliases:string[])=>headers.findIndex(x=>aliases.includes(x));
+   const dateCol=find(['date','data','transactiondate','datamovimento','datavalor']);
+   const refCol=find(['reference','referencia','ref','id','documento']);
+   const descCol=find(['description','descricao','details','detalhe','narrative','historico']);
+   const amountCol=find(['amount','valor','montante','netamount','quantia']);
+   const debitCol=find(['debit','debito']);
+   const creditCol=find(['credit','credito']);
+   if(dateCol<0||descCol<0||(amountCol<0&&debitCol<0&&creditCol<0))throw new Error('Cabeçalhos obrigatórios: Data, Descrição e Valor; ou Data, Descrição, Débito e Crédito.');
+   const values=parsed.slice(1).map((r,i)=>{
+    const date=normalDate(r[dateCol]||''),description=(r[descCol]||'').trim(),reference=refCol>=0?(r[refCol]||'').trim():null;
+    let amount=amountCol>=0?number(r[amountCol]||''):number(r[creditCol]||'')-number(r[debitCol]||'');
+    if(debitCol>=0||creditCol>=0){const debit=debitCol>=0?number(r[debitCol]||'0'):0;const credit=creditCol>=0?number(r[creditCol]||'0'):0;amount=(Number.isFinite(credit)?credit:0)-(Number.isFinite(debit)?debit:0)}
+    if(!date||!description||!Number.isFinite(amount)||amount===0)throw new Error('Linha '+(i+2)+': data, descrição ou valor inválido.');
+    return {org_id:org.id,bank_account_id:account,transaction_date:date,external_reference:reference||null,description,amount,status:'unmatched'};
+   });
+   if(values.length>1500)throw new Error('O ficheiro excede o limite de 1.500 movimentos por importação.');
+   const refs=values.map(x=>x.external_reference).filter(Boolean) as string[];
+   const existing=new Set<string>();
+   if(refs.length){for(let i=0;i<refs.length;i+=200){const chunk=refs.slice(i,i+200);const {data,error}=await supabase!.from('bank_transactions').select('external_reference').eq('org_id',org.id).eq('bank_account_id',account).in('external_reference',chunk);if(error)throw error;(data||[]).forEach((x:any)=>existing.add(x.external_reference))}}
+   const seen=new Set<string>();const fresh=values.filter(x=>{if(!x.external_reference)return true;if(existing.has(x.external_reference)||seen.has(x.external_reference))return false;seen.add(x.external_reference);return true});
+   if(!fresh.length)throw new Error('Todos os movimentos deste ficheiro já foram importados.');
+   const {error}=await supabase!.from('bank_transactions').insert(fresh);if(error)throw error;
+   N(fresh.length+' movimento(s) importado(s). '+(values.length-fresh.length)+' duplicado(s) ignorado(s).');FileValue(null);onImported();
+  }catch(err:any){E(err.message||'Não foi possível importar o extracto.')}finally{B(false)}
+ };
+ return <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Importar extracto bancário (CSV)</b><small>Importa movimentos como “por conciliar”; referências já existentes são ignoradas.</small></div><Download/></div><div className="exp-security-body"><form className="exp-bank-import" onSubmit={importFile}><label className="exp-field">Conta bancária<select required value={account} onChange={e=>Account(e.target.value)}><option value="">Seleccionar…</option>{accounts.map(x=><option key={x.id} value={x.id}>{x.bank_name} — {x.account_name}</option>)}</select></label><label className="exp-field">Ficheiro CSV<input type="file" required accept=".csv,text/csv" onChange={e=>FileValue(e.target.files?.[0]||null)}/><small>Até 5 MB; separador vírgula, ponto e vírgula ou tabulação. Datas dd/mm/aaaa ou aaaa-mm-dd.</small></label><p className="form-hint">Colunas aceites: Data, Referência (opcional), Descrição e Valor; alternativamente, Débito e Crédito separados. Valores de débito ficam negativos e créditos positivos.</p><button className="primary" disabled={busy||!account||!file}>{busy?'A importar…':'Validar e importar movimentos'}</button></form>{error&&<div className="aqua-error">{error}</div>}{notice&&<div className="exp-notice"><CheckCircle2 size={16}/>{notice}</div>}</div></div>;
+}
 
 function AccountingTools({org,active,onSaved}:{org:{id:string;name:string};active:string;onSaved:()=>void}){
  const [summary,S]=useState<any>(null),[accounts,A]=useState<any[]>([]),[open,O]=useState(false),[description,D]=useState(''),[entryDate,DateValue]=useState(new Date().toISOString().slice(0,10)),[lines,Lines]=useState<any[]>([{account_id:'',debit:'',credit:'',description:''},{account_id:'',debit:'',credit:'',description:''}]),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
