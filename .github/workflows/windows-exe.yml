@@ -1,0 +1,49 @@
+name: AquaGest Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - aquagest-foundation
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'electron/**'
+      - 'package.json'
+      - 'index.html'
+      - 'vite.config.ts'
+      - '.github/workflows/windows-exe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm install
+
+      - name: Compilar instalador Windows
+        run: npm run package:win
+        env:
+          VITE_SUPABASE_URL: https://ylzoartytjekefblrmko.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_CgaD_phf24VcpCi5UBobdA_PjREidDq
+
+      - name: Disponibilizar instalador EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: AquaGest-Windows-Installer
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
