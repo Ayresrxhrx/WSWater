@@ -573,7 +573,7 @@ begin
  v_org:=coalesce(new.org_id,old.org_id); v_order:=coalesce(new.purchase_order_id,old.purchase_order_id);
  select coalesce(sum(line_total),0) into v_total from public.purchase_order_lines where org_id=v_org and purchase_order_id=v_order;
  update public.purchase_orders set subtotal=v_total,total_amount=v_total+tax_amount where id=v_order and org_id=v_org;
- return coalesce(new,old);
+ if tg_op='DELETE' then return old; else return new; end if;
 end $$;
 drop trigger if exists trg_recalculate_purchase_order_total on public.purchase_order_lines;
 create trigger trg_recalculate_purchase_order_total after insert or update or delete on public.purchase_order_lines for each row execute function private.recalculate_purchase_order_total();
@@ -652,6 +652,7 @@ begin
  if not found or not private.has_org_role(v_order.org_id,array['owner','admin','manager']) then raise exception 'Encomenda inexistente ou sem permissão.'; end if;
  if v_order.status<>'submitted' then raise exception 'A encomenda tem de estar submetida para aprovação.'; end if;
  if not exists(select 1 from public.purchase_order_lines where purchase_order_id=p_order_id and org_id=v_order.org_id) then raise exception 'Adiciona pelo menos um artigo antes de aprovar.'; end if;
+ perform set_config('aquagest.purchase_workflow','on',true);
  update public.purchase_orders set status='approved',approved_by=auth.uid(),approved_at=now() where id=p_order_id;
  insert into public.audit_log(org_id,actor_id,action,entity_table,entity_id,details)
  values(v_order.org_id,auth.uid(),'purchase_order.approved','purchase_orders',p_order_id,'{}'::jsonb);
@@ -674,6 +675,7 @@ begin
  select id into v_location from public.stock_locations where org_id=v_order.org_id and is_default and is_active limit 1;
  if v_location is null then select id into v_location from public.stock_locations where org_id=v_order.org_id and is_active order by created_at limit 1; end if;
  if v_location is null then raise exception 'Cria primeiro uma localização de stock.'; end if;
+ perform set_config('aquagest.purchase_workflow','on',true);
  insert into public.goods_receipts(org_id,purchase_order_id,received_by,notes) values(v_order.org_id,p_order_id,auth.uid(),p_notes) returning id into v_receipt;
  for v_line in select * from public.purchase_order_lines where purchase_order_id=p_order_id and org_id=v_order.org_id for update loop
   v_qty:=v_line.ordered_quantity-v_line.received_quantity;
@@ -958,3 +960,90 @@ begin
 exception when others then
  raise notice 'Facturação diária não foi agendada automaticamente: %',sqlerrm;
 end $$;
+
+
+-- Harden financial and stock ledgers: mutations must pass through atomic workflows.
+create or replace function private.guard_purchase_order_status()
+returns trigger language plpgsql set search_path=''
+as $$
+begin
+ if new.status is distinct from old.status and coalesce(current_setting('aquagest.purchase_workflow',true),'')<>'on' then
+  raise exception 'O estado da encomenda só pode ser alterado pelo fluxo de aprovação/recepção.';
+ end if;
+ return new;
+end $$;
+drop trigger if exists trg_guard_purchase_order_status on public.purchase_orders;
+create trigger trg_guard_purchase_order_status before update on public.purchase_orders for each row execute function private.guard_purchase_order_status();
+
+create or replace function public.submit_purchase_order(p_order_id uuid)
+returns void language plpgsql security definer set search_path=''
+as $$
+declare v_order public.purchase_orders%rowtype;
+begin
+ if auth.uid() is null then raise exception 'Sessão inválida.'; end if;
+ select * into v_order from public.purchase_orders where id=p_order_id for update;
+ if not found or not private.has_org_role(v_order.org_id,array['owner','admin','manager']) then raise exception 'Encomenda inexistente ou sem permissão.'; end if;
+ if v_order.status<>'draft' or not exists(select 1 from public.purchase_order_lines where purchase_order_id=p_order_id) then raise exception 'A encomenda deve estar em rascunho e ter artigos.'; end if;
+ perform set_config('aquagest.purchase_workflow','on',true);
+ update public.purchase_orders set status='submitted' where id=p_order_id;
+end $$;
+revoke all on function public.submit_purchase_order(uuid) from public,anon;
+grant execute on function public.submit_purchase_order(uuid) to authenticated;
+
+alter table public.subscription_plans enable row level security;
+drop policy if exists subscription_plans_public_select on public.subscription_plans;
+create policy subscription_plans_public_select on public.subscription_plans for select to authenticated using(is_public and is_active);
+grant select on public.subscription_plans to authenticated;
+revoke insert,update,delete on public.subscription_plans from authenticated;
+
+-- Remove client write access from ledgers that can only be changed by their transaction RPCs.
+drop policy if exists stock_balances_staff_insert on public.stock_balances;
+drop policy if exists stock_balances_staff_update on public.stock_balances;
+drop policy if exists stock_balances_admin_delete on public.stock_balances;
+revoke insert,update,delete on public.stock_balances from authenticated;
+
+drop policy if exists stock_transfers_staff_insert on public.stock_transfers;
+drop policy if exists stock_transfers_staff_update on public.stock_transfers;
+drop policy if exists stock_transfers_admin_delete on public.stock_transfers;
+revoke insert,update,delete on public.stock_transfers from authenticated;
+
+drop policy if exists goods_receipts_staff_insert on public.goods_receipts;
+drop policy if exists goods_receipts_staff_update on public.goods_receipts;
+drop policy if exists goods_receipts_admin_delete on public.goods_receipts;
+drop policy if exists goods_receipt_lines_staff_insert on public.goods_receipt_lines;
+drop policy if exists goods_receipt_lines_staff_update on public.goods_receipt_lines;
+drop policy if exists goods_receipt_lines_admin_delete on public.goods_receipt_lines;
+revoke insert,update,delete on public.goods_receipts,public.goods_receipt_lines from authenticated;
+
+drop policy if exists late_fee_assessments_staff_insert on public.late_fee_assessments;
+drop policy if exists late_fee_assessments_staff_update on public.late_fee_assessments;
+drop policy if exists late_fee_assessments_admin_delete on public.late_fee_assessments;
+revoke insert,update,delete on public.late_fee_assessments from authenticated;
+
+drop policy if exists journal_entries_staff_insert on public.journal_entries;
+drop policy if exists journal_entries_staff_update on public.journal_entries;
+drop policy if exists journal_entries_admin_delete on public.journal_entries;
+drop policy if exists journal_lines_staff_insert on public.journal_lines;
+drop policy if exists journal_lines_staff_update on public.journal_lines;
+drop policy if exists journal_lines_admin_delete on public.journal_lines;
+revoke insert,update,delete on public.journal_entries,public.journal_lines from authenticated;
+
+drop policy if exists communication_outbox_staff_update on public.communication_outbox;
+drop policy if exists communication_outbox_admin_delete on public.communication_outbox;
+revoke update,delete on public.communication_outbox from authenticated;
+
+drop policy if exists bank_transactions_staff_update on public.bank_transactions;
+drop policy if exists bank_transactions_admin_delete on public.bank_transactions;
+revoke update,delete on public.bank_transactions from authenticated;
+
+drop policy if exists role_permission_overrides_staff_insert on public.role_permission_overrides;
+drop policy if exists role_permission_overrides_staff_update on public.role_permission_overrides;
+drop policy if exists role_permission_overrides_admin_delete on public.role_permission_overrides;
+-- Recreate the only allowed mutation policies for permission overrides.
+create policy role_permission_overrides_admin_delete on public.role_permission_overrides for delete to authenticated using(private.has_org_role(org_id,array['owner','admin']));
+
+drop policy if exists organization_branding_staff_insert on public.organization_branding;
+drop policy if exists organization_branding_staff_update on public.organization_branding;
+
+drop policy if exists late_fee_policies_staff_insert on public.late_fee_policies;
+drop policy if exists late_fee_policies_staff_update on public.late_fee_policies;
