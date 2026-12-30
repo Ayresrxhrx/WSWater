@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {supabase} from './lib/supabase';
 import {Activity,AlertTriangle,ArrowDownToLine,ArrowUpRight,ArrowRightLeft,CheckCircle2,ClipboardList,Cloud,CloudOff,Download,FileText,HardDrive,Link2,MapPin,Plus,RefreshCw,Search,Settings,ShieldCheck,Upload,Wallet,Waves,X} from 'lucide-react';
