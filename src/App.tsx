@@ -180,7 +180,7 @@ function Payments({org}:{org:Org}) {
   IL(true);
   const [invoiceResult,readingResult]=await Promise.all([
    supabase!.from('invoices').select('id,invoice_number,issue_date,due_date,period_start,period_end,consumption_m3,total_amount,balance_due,status,currency_code,reading_id').eq('org_id',org.id).eq('customer_id',customer.id).gt('balance_due',0).in('status',['issued','partially_paid','overdue']).order('due_date',{ascending:true}).order('issue_date',{ascending:true}),
-   supabase!.from('meter_readings').select('id,previous_reading,current_reading,consumption_m3,read_at,meters(meter_number)').eq('org_id',org.id).eq('customer_id',customer.id).order('read_at',{ascending:false}).limit(1)
+   supabase!.from('meter_readings').select('id,previous_reading,current_reading,consumption_m3,read_at,status,meters(meter_number)').eq('org_id',org.id).eq('customer_id',customer.id).order('read_at',{ascending:false}).limit(1)
   ]);
   IL(false);
   if(invoiceResult.error||readingResult.error){E('Erro ao carregar a conta do consumidor: '+(invoiceResult.error?.message||readingResult.error?.message));return}
@@ -289,7 +289,7 @@ function Payments({org}:{org:Org}) {
    <div className="payment-account-summary">
     <div><small>SALDO TOTAL EM DÍVIDA</small><b>{invoiceLoading?'A calcular…':fmt(totalDebt)}</b></div>
     <div><small>FACTURAS EM ABERTO</small><b>{invoiceLoading?'—':dueInvoices.length}</b></div>
-    <div><small>ÚLTIMA LEITURA</small><b>{lastReading?Number(lastReading.current_reading).toLocaleString('pt-MZ')+' m³':'Sem leitura'}</b><small>{lastReading?new Date(lastReading.read_at).toLocaleDateString('pt-MZ'):'—'}</small></div>
+    <div><small>ÚLTIMA LEITURA</small><b>{lastReading?Number(lastReading.current_reading).toLocaleString('pt-MZ')+' m³':'Sem leitura'}</b><small>{lastReading?new Date(lastReading.read_at).toLocaleDateString('pt-MZ')+' · '+(lastReading.status==='approved'?'Validada':lastReading.status==='rejected'?'Rejeitada':'Por validar'):'—'}</small></div>
     <div><small>ÚLTIMO CONSUMO</small><b>{lastReading?Number(lastReading.consumption_m3).toLocaleString('pt-MZ')+' m³':'—'}</b><small>{lastReading?.meters?.meter_number||'Contador não identificado'}</small></div>
    </div>
    <div className="payment-invoice-heading"><div><b>Facturas pendentes</b><small>Escolhe uma factura ou liquida a dívida total. O valor é preenchido automaticamente.</small></div><span>{dueInvoices.length} registo(s)</span></div>
