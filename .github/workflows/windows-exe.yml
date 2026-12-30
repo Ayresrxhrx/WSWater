@@ -34,10 +34,10 @@ jobs:
         run: npm install
 
       - name: Compilar instalador Windows
-        run: npm run build && npx electron-builder --win nsis --x64 --publish never
+        run: npm run build && npx electron-builder --win nsis --x64 --publish always
         env:
           VITE_SUPABASE_URL: https://ylzoartytjekefblrmko.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_CgaD_phf24VcpCi5UBobdA_PjREidDq
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_CgaD_phf24VcpCi5UBobdA_PjREidDq\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Disponibilizar instalador EXE
         uses: actions/upload-artifact@v4
