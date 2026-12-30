@@ -1,0 +1,18 @@
+import {useEffect,useRef,useState} from 'react';
+import maplibregl from 'maplibre-gl';
+import {Map,Layers,LocateFixed} from 'lucide-react';
+import {supabase} from './lib/supabase';
+
+type Org={id:string};
+type Point={id:string;name:string;kind:string;lat:number;lng:number};
+const safe=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+export default function GISMap({org}:{org:Org}){
+ const node=useRef<HTMLDivElement>(null);const mapRef=useRef<maplibregl.Map|null>(null);const [points,setPoints]=useState<Point[]>([]);const [layers,setLayers]=useState({customers:true,assets:true});const [loading,setLoading]=useState(true);
+ useEffect(()=>{let alive=true;Promise.all([
+  supabase!.from('customers').select('id,full_name,customer_code,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null),
+  supabase!.from('assets').select('id,name,asset_type,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null)
+ ]).then(([c,a])=>{if(!alive)return;setPoints([...(c.data||[]).map(x=>({id:x.id,name:x.full_name,kind:'customer',lat:Number(x.latitude),lng:Number(x.longitude)})),...(a.data||[]).map(x=>({id:x.id,name:x.name,kind:x.asset_type,lat:Number(x.latitude),lng:Number(x.longitude)}))]);setLoading(false)});return()=>{alive=false}},[org.id]);
+ useEffect(()=>{if(!node.current||mapRef.current)return;const map=new maplibregl.Map({container:node.current,style:'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',center:[35.5,-18.5],zoom:5});map.addControl(new maplibregl.NavigationControl(),'top-right');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');mapRef.current=map;return()=>{map.remove();mapRef.current=null}},[]);
+ useEffect(()=>{const map=mapRef.current;if(!map||!map.isStyleLoaded())return;const markers=map.getContainer().querySelectorAll('.maplibregl-marker');markers.forEach(m=>m.remove());const visible=points.filter(p=>p.kind==='customer'?layers.customers:layers.assets);visible.forEach(p=>{const color=p.kind==='customer'?'#1595ae':'#d18a3d';new maplibregl.Marker({color}).setLngLat([p.lng,p.lat]).setPopup(new maplibregl.Popup({offset:24}).setHTML('<strong>'+safe(p.name)+'</strong><br/><small>'+safe(p.kind)+'</small>')).addTo(map)});if(visible.length){const bounds=new maplibregl.LngLatBounds();visible.forEach(p=>bounds.extend([p.lng,p.lat]));map.fitBounds(bounds,{padding:70,maxZoom:14,duration:500})}},[points,layers]);
+ return <><div className="heading"><div><small>SISTEMA DE INFORMAÇÃO GEOGRÁFICA</small><h1>Mapa da rede</h1><p>Clientes e infraestruturas georreferenciadas da organização.</p></div><div className="map-count"><Map size={16}/>{points.length} pontos</div></div><div className="gis-controls"><button className={layers.customers?'layer-on':''} onClick={()=>setLayers(v=>({...v,customers:!v.customers}))}><i className="dot customer-dot"/> Clientes</button><button className={layers.assets?'layer-on':''} onClick={()=>setLayers(v=>({...v,assets:!v.assets}))}><i className="dot asset-dot"/> Infraestruturas</button><span>{loading?'A carregar dados…':'Dados sincronizados com a Cloud'}</span><button className="locate" onClick={()=>mapRef.current?.flyTo({center:[35.5,-18.5],zoom:6})}><LocateFixed size={15}/> Visão geral</button></div><div className="gis-canvas" ref={node}/><p className="map-foot"><Layers size={14}/> Mapa base CARTO / OpenStreetMap. Para visualizar elementos, adiciona coordenadas GPS aos registos.</p></>
+}
