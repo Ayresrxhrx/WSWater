@@ -128,22 +128,24 @@ export function AquaSlaWorkspace({org,role}:{org:Org;role:string}){
 
 export function AquaReportsAutomationWorkspace({org,role}:{org:Org;role:string}){
  const canEdit=['owner','admin','manager'].includes(role);
- const [reports,R]=useState<any[]>([]),[runs,U]=useState<any[]>([]),[rules,G]=useState<any[]>([]),[loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+ const [reports,R]=useState<any[]>([]),[runs,U]=useState<any[]>([]),[rules,G]=useState<any[]>([]),[assets,A]=useState<any[]>([]),[loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
  const [f,F]=useState<any>({name:'',report_key:'billing',frequency:'monthly',recipient_email:'',next_run_at:new Date(Date.now()+3600000).toISOString().slice(0,16)});
- const [rule,Q]=useState<any>({name:'',trigger_key:'case_overdue',action_key:'create_in_app_alert'});
- const load=useCallback(async()=>{if(!supabase)return;L(true);E('');const [a,b,c]=await Promise.all([
+ const [rule,Q]=useState<any>({name:'',trigger_key:'case_overdue',action_key:'create_in_app_alert',recipient:'',subject:'',body:'',asset_id:'',priority:'normal'});
+ const load=useCallback(async()=>{if(!supabase)return;L(true);E('');const [a,b,c,d]=await Promise.all([
   supabase.from('scheduled_reports').select('*').eq('org_id',org.id).order('next_run_at'),
   supabase.from('report_runs').select('*').eq('org_id',org.id).order('created_at',{ascending:false}).limit(50),
-  supabase.from('automation_rules').select('*').eq('org_id',org.id).order('created_at',{ascending:false})
- ]);const err=a.error||b.error||c.error;if(err)E(err.message);R(a.data||[]);U(b.data||[]);G(c.data||[]);L(false)},[org.id]);
+  supabase.from('automation_rules').select('*').eq('org_id',org.id).order('created_at',{ascending:false}),
+  supabase.from('assets').select('id,name,asset_type').eq('org_id',org.id).order('name')
+ ]);const err=a.error||b.error||c.error||d.error;if(err)E(err.message);R(a.data||[]);U(b.data||[]);G(c.data||[]);A(d.data||[]);L(false)},[org.id]);
  useEffect(()=>{void load()},[load]);
  const addReport=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;B(true);E('');N('');const {data:user}=await supabase.auth.getUser();
   const {error}=await supabase.from('scheduled_reports').insert({org_id:org.id,name:f.name.trim(),report_key:f.report_key,frequency:f.frequency,recipient_email:f.recipient_email.trim()||null,next_run_at:new Date(f.next_run_at).toISOString(),created_by:user.user?.id||null});
   B(false);if(error)E(error.message);else{N('Agendamento guardado. A execução automática requer o worker agendado e as credenciais de envio configuradas.');F((v:any)=>({...v,name:'',recipient_email:''}));await load()}
  };
  const addRule=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;B(true);E('');const {data:user}=await supabase.auth.getUser();
-  const {error}=await supabase.from('automation_rules').insert({org_id:org.id,name:rule.name.trim(),trigger_key:rule.trigger_key,action_key:rule.action_key,created_by:user.user?.id||null,is_active:false});
-  B(false);if(error)E(error.message);else{N('Regra criada desligada. Activa-a depois de validar a configuração da automação.');Q({name:'',trigger_key:'case_overdue',action_key:'create_in_app_alert'});await load()}
+  const config:any={};if(rule.recipient.trim())config.recipient=rule.recipient.trim();if(rule.subject.trim())config.subject=rule.subject.trim();if(rule.body.trim())config.body=rule.body.trim();if(rule.asset_id)config.asset_id=rule.asset_id;if(rule.priority)config.priority=rule.priority;
+  const {error}=await supabase.from('automation_rules').insert({org_id:org.id,name:rule.name.trim(),trigger_key:rule.trigger_key,action_key:rule.action_key,config,created_by:user.user?.id||null,is_active:false});
+  B(false);if(error)E(error.message);else{N('Regra criada desligada. Activa-a depois de validar a configuração da automação.');Q({name:'',trigger_key:'case_overdue',action_key:'create_in_app_alert',recipient:'',subject:'',body:'',asset_id:'',priority:'normal'});await load()}
  };
  const toggleRule=async(x:any)=>{if(!supabase)return;const {error}=await supabase.from('automation_rules').update({is_active:!x.is_active,updated_at:new Date().toISOString()}).eq('org_id',org.id).eq('id',x.id);if(error)E(error.message);else load()};
  const processQueue=async()=>{if(!supabase)return;B(true);E('');N('');const {data,error}=await supabase.functions.invoke('aquagest-job-runner',{body:{org_id:org.id,action:'process'}});B(false);if(error){E(error.message);return}const count=Number(data?.processed_reports||0),automation=data?.automation;N(count+' relatório(s) processado(s). '+Number(automation?.completed||0)+' automação(ões) executada(s).'+(Number(data?.enqueued_reports||0)?' '+data.enqueued_reports+' relatório(s) agendado(s) adicionado(s) à fila.':''));await load()};
@@ -166,7 +168,12 @@ export function AquaReportsAutomationWorkspace({org,role}:{org:Org;role:string})
     <label>Nome<input required value={rule.name} onChange={e=>Q((v:any)=>({...v,name:e.target.value}))}/></label>
     <label>Evento<select value={rule.trigger_key} onChange={e=>Q((v:any)=>({...v,trigger_key:e.target.value}))}>{[['quality_non_compliant','Qualidade fora dos limites'],['case_overdue','Caso de atendimento atrasado'],['work_order_overdue','Ordem de trabalho atrasada'],['invoice_overdue','Factura em atraso'],['reservoir_low','Nível de reservatório baixo'],['stock_below_minimum','Stock abaixo do mínimo'],['vehicle_service_due','Revisão de viatura próxima']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>Acção<select value={rule.action_key} onChange={e=>Q((v:any)=>({...v,action_key:e.target.value}))}>{[['create_in_app_alert','Criar alerta na aplicação'],['queue_email','Colocar email na fila'],['queue_sms','Colocar SMS na fila'],['create_work_order','Criar ordem de trabalho']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-   </div><div className="exp-form-actions"><button className="primary" disabled={busy}>Criar regra</button></div></form>
+    {(rule.action_key==='queue_email'||rule.action_key==='queue_sms')&&<label>{rule.action_key==='queue_email'?'Email de destino':'Número de telefone'}<input required type={rule.action_key==='queue_email'?'email':'tel'} value={rule.recipient} onChange={e=>Q((v:any)=>({...v,recipient:e.target.value}))}/></label>}
+    {rule.action_key==='queue_email'&&<label>Assunto do email<input value={rule.subject} onChange={e=>Q((v:any)=>({...v,subject:e.target.value}))}/></label>}
+    {rule.action_key==='create_work_order'&&<label>Activo para a ordem correctiva<select required value={rule.asset_id} onChange={e=>Q((v:any)=>({...v,asset_id:e.target.value}))}><option value="">Seleccionar activo…</option>{assets.map(x=><option key={x.id} value={x.id}>{x.name} · {x.asset_type}</option>)}</select></label>}
+    {rule.action_key==='create_work_order'&&<label>Prioridade da ordem<select value={rule.priority} onChange={e=>Q((v:any)=>({...v,priority:e.target.value}))}>{['low','normal','high','urgent'].map(x=><option key={x}>{x}</option>)}</select></label>}
+    <label>Mensagem / descrição (opcional)<textarea rows={3} maxLength={2000} value={rule.body} onChange={e=>Q((v:any)=>({...v,body:e.target.value}))}/></label>
+   </div><div className="exp-form-actions"><button className="primary" disabled={busy||(rule.action_key==='create_work_order'&&!rule.asset_id)}>Criar regra</button></div></form>
   </div>}
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Agendamentos</b><small>{reports.length} relatório(s) programado(s)</small></div><button className="primary" onClick={processQueue} disabled={busy||!canEdit}>Executar fila agora</button></div>
    {loading?<Empty>A carregar agendamentos…</Empty>:reports.length?<div className="tablewrap"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Frequência</th><th>Próxima execução</th><th>Estado</th></tr></thead><tbody>{reports.map(x=><tr key={x.id}><td>{x.name}</td><td>{x.report_key}</td><td>{x.frequency}</td><td>{dateTime(x.next_run_at)}</td><td>{x.is_active?'Activo':'Pausado'}</td></tr>)}</tbody></table></div>:<Empty>Sem relatórios programados.</Empty>}
