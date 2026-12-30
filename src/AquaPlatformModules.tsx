@@ -233,3 +233,55 @@ export function AquaWaterBalanceWorkspace({org}:{org:Org}){
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Histórico diário</b><small>Últimos 30 dias com registos de produção ou leituras aprovadas.</small></div><button className="secondary" onClick={()=>csvDownload('aquagest-balanco-hidrico.csv',rows)}><Download size={15}/> CSV</button></div>{loading?<Empty>A calcular balanço…</Empty>:rows.length?<div className="tablewrap"><table><thead><tr><th>Dia</th><th>Produção (m³)</th><th>Consumo (m³)</th><th>Diferença (m³)</th><th>Perda estimada</th></tr></thead><tbody>{rows.map(x=><tr key={x.day}><td>{dateOnly(x.day)}</td><td>{Number(x.produced_m3).toLocaleString('pt-MZ')}</td><td>{Number(x.consumption_m3).toLocaleString('pt-MZ')}</td><td>{Number(x.estimated_unbilled_m3).toLocaleString('pt-MZ')}</td><td>{x.estimated_loss_pct===null?'—':Number(x.estimated_loss_pct).toFixed(2)+'%'}</td></tr>)}</tbody></table></div>:<Empty>Não há dados suficientes. Regista produção e leituras aprovadas.</Empty>}</div>
  </div>;
 }
+
+
+export function AquaAssetInspectionsWorkspace({org,role}:{org:Org;role:string}){
+ const canEdit=['owner','admin','manager','technician'].includes(role);
+ const [assets,A]=useState<any[]>([]),[rows,R]=useState<any[]>([]),[orders,O]=useState<any[]>([]),[loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+ const [f,F]=useState<any>({asset_id:'',inspection_type:'rotina',inspected_at:new Date().toISOString().slice(0,16),condition:'good',findings:'',corrective_work_order_id:''});
+ const load=useCallback(async()=>{
+  if(!supabase)return;L(true);E('');
+  const [a,b,c]=await Promise.all([
+   supabase.from('assets').select('id,name,asset_type,status,location_description').eq('org_id',org.id).order('name'),
+   supabase.from('asset_inspections').select('id,asset_id,inspection_type,inspected_at,condition,findings,corrective_work_order_id,assets(name,asset_type),work_orders(code,title)').eq('org_id',org.id).order('inspected_at',{ascending:false}).limit(150),
+   supabase.from('work_orders').select('id,code,title').eq('org_id',org.id).in('status',['open','assigned','in_progress']).order('created_at',{ascending:false}).limit(100)
+  ]);
+  const err=a.error||b.error||c.error;if(err)E(err.message);
+  A(a.data||[]);R(b.data||[]);O(c.data||[]);
+  if(!f.asset_id&&a.data?.[0])F((v:any)=>({...v,asset_id:a.data[0].id}));
+  L(false);
+ },[org.id]);
+ useEffect(()=>{void load()},[load]);
+ const save=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;B(true);E('');N('');
+  const {data:user}=await supabase.auth.getUser();
+  const {error}=await supabase.from('asset_inspections').insert({
+   org_id:org.id,asset_id:f.asset_id,inspection_type:f.inspection_type.trim(),
+   inspected_at:new Date(f.inspected_at).toISOString(),condition:f.condition,
+   findings:f.findings.trim()||null,corrective_work_order_id:f.corrective_work_order_id||null,
+   inspected_by:user.user?.id||null
+  });
+  B(false);if(error){E(error.message);return}
+  N('Inspecção registada no histórico do activo.');
+  F((v:any)=>({...v,inspection_type:'rotina',condition:'good',findings:'',corrective_work_order_id:''}));
+  await load();
+ };
+ const critical=rows.filter(x=>x.condition==='critical'||x.condition==='poor');
+ return <div className="enterprise-page">
+  <PageHead eyebrow="INTEGRIDADE DOS ACTIVOS" title="Inspecções de activos" description="Regista o estado dos equipamentos, os achados técnicos e a ordem correctiva associada." icon={ShieldCheck} action={<button className="secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button>}/>
+  <ErrorBox value={error}/><Notice value={notice}/>
+  <div className="exp-kpis"><div className="metric"><span>Activos registados</span><b>{assets.length}</b></div><div className="metric"><span>Inspecções registadas</span><b>{rows.length}</b></div><div className="metric"><span>Com atenção técnica</span><b>{critical.length}</b></div><div className="metric"><span>Ordens correctivas ligadas</span><b>{rows.filter(x=>x.corrective_work_order_id).length}</b></div></div>
+  {canEdit&&<div className="panel exp-panel"><div className="exp-panel-head"><div><b>Nova inspecção</b><small>Regista apenas observações verificadas no local.</small></div><Plus/></div>
+   <form className="aqua-platform-form" onSubmit={save}><div className="formgrid">
+    <label>Activo<select required value={f.asset_id} onChange={e=>F((v:any)=>({...v,asset_id:e.target.value}))}><option value="">Seleccionar activo…</option>{assets.map(x=><option key={x.id} value={x.id}>{x.name} · {x.asset_type}</option>)}</select></label>
+    <label>Tipo de inspecção<input required maxLength={100} value={f.inspection_type} onChange={e=>F((v:any)=>({...v,inspection_type:e.target.value}))}/></label>
+    <label>Data e hora<input required type="datetime-local" value={f.inspected_at} onChange={e=>F((v:any)=>({...v,inspected_at:e.target.value}))}/></label>
+    <label>Condição<select value={f.condition} onChange={e=>F((v:any)=>({...v,condition:e.target.value}))}><option value="good">Bom</option><option value="watch">A vigiar</option><option value="poor">Deficiente</option><option value="critical">Crítico</option></select></label>
+    <label>Ordem correctiva (opcional)<select value={f.corrective_work_order_id} onChange={e=>F((v:any)=>({...v,corrective_work_order_id:e.target.value}))}><option value="">Sem ordem associada</option>{orders.map(x=><option key={x.id} value={x.id}>{x.code} · {x.title}</option>)}</select></label>
+    <label>Constatações<textarea rows={3} maxLength={5000} value={f.findings} onChange={e=>F((v:any)=>({...v,findings:e.target.value}))}/></label>
+   </div><div className="exp-form-actions"><button className="primary" disabled={busy||!assets.length}>Guardar inspecção</button></div>{!assets.length&&<p className="form-hint">Regista primeiro os activos no módulo Infraestrutura.</p>}</form>
+  </div>}
+  <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Histórico de inspecções</b><small>{rows.length} registo(s), do mais recente para o mais antigo.</small></div><button className="secondary" onClick={()=>csvDownload('aquagest-inspeccoes-activos.csv',rows.map(x=>({activo:x.assets?.name,tipo:x.inspection_type,data:x.inspected_at,condicao:x.condition,constatacoes:x.findings,ordem:x.work_orders?.code})))}><Download size={15}/> CSV</button></div>
+   {loading?<Empty>A carregar histórico…</Empty>:rows.length?<div className="tablewrap"><table><thead><tr><th>Activo</th><th>Tipo</th><th>Data</th><th>Condição</th><th>Constatações</th><th>Ordem correctiva</th></tr></thead><tbody>{rows.map(x=><tr key={x.id}><td><b>{x.assets?.name||'—'}</b><small>{x.assets?.asset_type||''}</small></td><td>{x.inspection_type}</td><td>{dateTime(x.inspected_at)}</td><td><span className={'exp-pill '+(x.condition==='critical'||x.condition==='poor'?'warn':x.condition==='good'?'good':'')}>{x.condition}</span></td><td>{x.findings||'—'}</td><td>{x.work_orders?.code||'—'}</td></tr>)}</tbody></table></div>:<Empty>Sem inspecções registadas.</Empty>}
+  </div>
+ </div>;
+}
