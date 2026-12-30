@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import type {FormEvent} from 'react';
-import {Activity,AlertTriangle,BarChart3,CheckCircle2,ClipboardList,Cloud,Download,FileText,Package,Plus,Printer,RefreshCw,Search,Truck,Wallet,Waves,X} from 'lucide-react';
+import {Activity,AlertTriangle,ArrowRightLeft,BarChart3,CheckCircle2,ClipboardList,Cloud,Download,FileText,Package,Plus,Printer,RefreshCw,Search,Truck,Wallet,Waves,X} from 'lucide-react';
 import {supabase} from './lib/supabase';
 
 type Field={key:string;label:string;type?:string;required?:boolean;options?:string[];source?:{table:string;label:string;filter?:{column:string;value:string}};defaultValue?:any;min?:number;step?:number};
