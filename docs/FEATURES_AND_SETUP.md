@@ -30,6 +30,8 @@ Executar pela ordem, sem apagar tabelas existentes:
 3. `202612300018_aquagest_payment_plans_reading_review.sql`
 4. `202612300019_aquagest_rpc_privilege_hardening.sql`
 5. `202612300020_aquagest_legacy_rpc_privilege_hardening.sql`
+6. `202612300021_aquagest_foreign_key_indexes.sql`
+7. `202612300022_aquagest_rls_portal_performance.sql`
 
 As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. As funções privilegiadas ficam no schema interno `private`; as funções RPC públicas são invocadoras `SECURITY INVOKER`, e os papéis `anon` não têm permissão de execução. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
 
