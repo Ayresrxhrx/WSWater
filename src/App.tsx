@@ -84,41 +84,255 @@ function Readings({org,role}:{org:Org;role:string}){
 function Invoices({org}:{org:Org}){const [rows,R]=useState<any[]>([]);const [selected,S]=useState<any|null>(null);const [lines,L]=useState<any[]>([]);const [busy,B]=useState(false);const load=async()=>{const {data}=await supabase!.from('invoices').select('*,customers(full_name,customer_code,address,phone,tax_number)').eq('org_id',org.id).order('created_at',{ascending:false});R(data||[])};useEffect(()=>{load()},[org.id]);const open=async(i:any)=>{S(i);B(true);const {data}=await supabase!.from('invoice_items').select('description,quantity,unit_price,line_total').eq('invoice_id',i.id).eq('org_id',org.id);L(data||[]);B(false)};return <><Heading tag="FINANCEIRO" title="Facturação" desc="Facturas calculadas com o tarifário válido na data da leitura."/><Table heads={['Factura','Cliente','Emissão','Vencimento','Consumo','Total','Saldo','Estado','Documento']} rows={rows.map(i=>[i.invoice_number,i.customers?.full_name,new Date(i.issue_date).toLocaleDateString('pt-MZ'),new Date(i.due_date).toLocaleDateString('pt-MZ'),i.consumption_m3+' m³',fmt(i.total_amount),fmt(i.balance_due),i.status,<button className="table-action" onClick={()=>open(i)}><FileText size={14}/> Ver factura</button>])}/>{selected&&<Modal title={'Factura '+selected.invoice_number} close={()=>S(null)}><div className="invoice-print"><div className="invoice-brand"><div className="logo"><Droplets/></div><div><h2>AquaGest</h2><small>Documento de facturação de água</small></div></div><div className="invoice-meta"><div><small>FACTURA</small><b>{selected.invoice_number}</b></div><div><small>EMISSÃO</small><b>{new Date(selected.issue_date).toLocaleDateString('pt-MZ')}</b></div><div><small>VENCIMENTO</small><b>{new Date(selected.due_date).toLocaleDateString('pt-MZ')}</b></div></div><div className="invoice-customer"><small>CLIENTE</small><h3>{selected.customers?.full_name}</h3><p>{selected.customers?.customer_code} · {selected.customers?.address||'Endereço não indicado'}</p><p>{selected.customers?.phone||''} {selected.customers?.tax_number?'· NUIT '+selected.customers.tax_number:''}</p></div><table className="invoice-lines"><thead><tr><th>Descrição</th><th>Quantidade</th><th>Preço unitário</th><th>Total</th></tr></thead><tbody>{lines.map((x,i)=><tr key={i}><td>{x.description}</td><td>{x.quantity}</td><td>{fmt(x.unit_price)}</td><td>{fmt(x.line_total)}</td></tr>)}</tbody></table><div className="invoice-total"><div><span>Subtotal</span><b>{fmt(selected.subtotal)}</b></div><div><span>Impostos</span><b>{fmt(selected.tax_amount)}</b></div><div className="grand"><span>Total da factura</span><b>{fmt(selected.total_amount)}</b></div><div><span>Saldo em dívida</span><b>{fmt(selected.balance_due)}</b></div></div><p className="invoice-note">Moeda: {selected.currency_code}. Guarde este documento como comprovativo da facturação.</p></div><div className="invoice-actions no-print"><button className="secondary" onClick={()=>S(null)}>Fechar</button><button className="primary" onClick={()=>window.print()}><FileText size={15}/> Imprimir / Guardar PDF</button></div>{busy&&<small>A carregar linhas da factura…</small>}</Modal>}</>}
 
 function Payments({org}:{org:Org}) {
- const [rows,R]=useState<any[]>([]),[invoices,I]=useState<any[]>([]),[open,O]=useState(false),[receipt,S]=useState<any|null>(null),[q,Q]=useState(''),[methodFilter,MF]=useState('all'),[busy,B]=useState(false);
- const [f,F]=useState({invoice_id:'',amount:'',received:'',payment_method:'cash',reference:''});
- const load=async()=>{const [a,b]=await Promise.all([
-  supabase!.from('payments').select('*,customers(full_name,customer_code),invoices(invoice_number)').eq('org_id',org.id).order('paid_at',{ascending:false}).limit(500),
-  supabase!.from('invoices').select('id,invoice_number,balance_due,customer_id,customers(full_name,customer_code)').eq('org_id',org.id).gt('balance_due',0).order('due_date')
- ]);R(a.data||[]);I(b.data||[])};
- useEffect(()=>{load()},[org.id]);
- const selected=invoices.find(x=>x.id===f.invoice_id);
- const amount=Number(f.amount)||0,received=Number(f.received)||0;
- const filtered=rows.filter(p=>((p.customers?.full_name||'')+' '+(p.customers?.customer_code||'')+' '+(p.invoices?.invoice_number||'')+' '+(p.reference||'')).toLowerCase().includes(q.toLowerCase())&&(methodFilter==='all'||p.payment_method===methodFilter));
- const today=rows.filter(p=>new Date(p.paid_at).toDateString()===new Date().toDateString()&&p.status==='confirmed');
- const todayTotal=today.reduce((n,p)=>n+Number(p.amount),0),total=rows.filter(p=>p.status==='completed').reduce((n,p)=>n+Number(p.amount),0);
- const save=async(e:FormEvent)=>{e.preventDefault();if(!selected||amount<=0||amount>Number(selected.balance_due)){alert('Confirma o valor: deve ser maior que zero e não pode ultrapassar o saldo da factura.');return}B(true);
-  const {error}=await supabase!.rpc('record_payment',{p_customer_id:selected.customer_id,p_invoice_id:selected.id,p_amount:amount,p_payment_method:f.payment_method,p_reference:f.reference.trim()||null});
-  B(false);if(error){alert('Não foi possível registar o pagamento: '+error.message);return}
-  const done={id:'',paid_at:new Date().toISOString(),amount,payment_method:f.payment_method,reference:f.reference,status:'confirmed',customers:selected.customers,invoices:{invoice_number:selected.invoice_number}};
-  O(false);S(done);F({invoice_id:'',amount:'',received:'',payment_method:'cash',reference:''});await load();
+ const [rows,R]=useState<any[]>([]);
+ const [open,O]=useState(false);
+ const [receipt,S]=useState<any|null>(null);
+ const [q,Q]=useState('');
+ const [methodFilter,MF]=useState('all');
+ const [busy,B]=useState(false);
+ const [loading,L]=useState(true);
+ const [error,E]=useState('');
+ const [notice,N]=useState('');
+ const [openInvoiceCount,IC]=useState(0);
+ const [customerSearch,CS]=useState('');
+ const [customerResults,CR]=useState<any[]>([]);
+ const [customerSearchBusy,CB]=useState(false);
+ const [selectedCustomer,SC]=useState<any|null>(null);
+ const [customerInvoices,CI]=useState<any[]>([]);
+ const [lastReading,LR]=useState<any|null>(null);
+ const [invoiceLoading,IL]=useState(false);
+ const [scopeInvoiceId,SI]=useState('all');
+ const [form,F]=useState({amount:'',cash_received:'',payment_method:'cash',reference:'',request_id:''});
+
+ const methods:[string,string][]=[
+  ['cash','Dinheiro'],['mpesa','M-Pesa'],['emola','e-Mola'],['mkesh','mKesh'],
+  ['card','Cartão'],['bank_transfer','Transferência bancária'],['other','Outro']
+ ];
+ const moneyText=(value:any)=>fmt(Number(value)||0);
+ const dueInvoices=customerInvoices.filter(x=>Number(x.balance_due)>0);
+ const totalDebt=dueInvoices.reduce((sum,x)=>sum+Number(x.balance_due||0),0);
+ const selectedInvoice=scopeInvoiceId==='all'?null:dueInvoices.find(x=>x.id===scopeInvoiceId)||null;
+ const effectiveDebt=selectedInvoice?Number(selectedInvoice.balance_due||0):totalDebt;
+ const amount=Number(form.amount)||0;
+ const cashReceived=Number(form.cash_received)||0;
+ const change=Math.max(0,cashReceived-amount);
+ const needsReference=['mpesa','emola','mkesh','card','bank_transfer'].includes(form.payment_method);
+
+ const load=useCallback(async()=>{
+  if(!supabase)return;
+  L(true);E('');
+  const [legacy,receipts,debt]=await Promise.all([
+   supabase.from('payments').select('id,receipt_id,paid_at,amount,payment_method,reference,status,customers(full_name,customer_code),invoices(invoice_number)').eq('org_id',org.id).is('receipt_id',null).order('paid_at',{ascending:false}).limit(500),
+   supabase.from('payment_receipts').select('id,receipt_number,total_amount,payment_method,reference,cash_received,change_due,created_at,customers(full_name,customer_code),payments(amount,invoice_id,invoices(invoice_number))').eq('org_id',org.id).order('created_at',{ascending:false}).limit(500),
+   supabase.from('invoices').select('id').eq('org_id',org.id).gt('balance_due',0).in('status',['issued','partially_paid','overdue'])
+  ]);
+  const failure=legacy.error||receipts.error||debt.error;
+  if(failure){E('Não foi possível carregar os dados da tesouraria: '+failure.message);L(false);return}
+  const receiptRows=(receipts.data||[]).map((r:any)=>({
+   id:r.id,receipt_id:r.id,receipt_number:r.receipt_number,paid_at:r.created_at,
+   amount:r.total_amount,payment_method:r.payment_method,reference:r.reference,
+   status:'confirmed',cash_received:r.cash_received,change_due:r.change_due,
+   customers:r.customers,invoices:(r.payments||[]).map((p:any)=>p.invoices).filter(Boolean),
+   allocations:(r.payments||[]).map((p:any)=>({invoice_number:p.invoices?.invoice_number,amount:p.amount})),
+   is_receipt:true
+  }));
+  R([...receiptRows,...(legacy.data||[])].sort((a:any,b:any)=>new Date(b.paid_at).getTime()-new Date(a.paid_at).getTime()));
+  IC(debt.data?.length||0);
+  L(false);
+ },[org.id]);
+
+ useEffect(()=>{void load()},[load]);
+
+ useEffect(()=>{
+  if(!open||selectedCustomer)return;
+  const term=customerSearch.trim().replace(/[%_]/g,' ').trim();
+  if(term.length<2){CR([]);CB(false);return}
+  let active=true;
+  const timer=window.setTimeout(async()=>{
+   if(!supabase)return;
+   CB(true);
+   const pattern='%'+term+'%';
+   const [byName,byCode,byPhone]=await Promise.all([
+    supabase.from('customers').select('id,customer_code,full_name,phone,email,address,locality,status').eq('org_id',org.id).ilike('full_name',pattern).limit(12),
+    supabase.from('customers').select('id,customer_code,full_name,phone,email,address,locality,status').eq('org_id',org.id).ilike('customer_code',pattern).limit(12),
+    supabase.from('customers').select('id,customer_code,full_name,phone,email,address,locality,status').eq('org_id',org.id).ilike('phone',pattern).limit(12)
+   ]);
+   if(!active)return;
+   const failure=byName.error||byCode.error||byPhone.error;
+   if(failure){E('Não foi possível pesquisar consumidores: '+failure.message);CR([])}
+   else{
+    const unique=new Map<string,any>();
+    for(const c of [...(byName.data||[]),...(byCode.data||[]),...(byPhone.data||[])])unique.set(c.id,c);
+    CR([...unique.values()].slice(0,20));
+   }
+   CB(false);
+  },250);
+  return()=>{active=false;window.clearTimeout(timer)};
+ },[customerSearch,open,selectedCustomer,org.id]);
+
+ const resetTerminal=()=>{
+  O(true);E('');N('');CS('');CR([]);SC(null);CI([]);LR(null);SI('all');
+  F({amount:'',cash_received:'',payment_method:'cash',reference:'',request_id:crypto.randomUUID()});
  };
- const start=()=>{F({invoice_id:'',amount:'',received:'',payment_method:'cash',reference:''});O(true)};
- const methods:[string,string][]=[['cash','Dinheiro'],['mpesa','M-Pesa'],['emola','e-Mola'],['mkesh','mKesh'],['card','Cartão'],['bank_transfer','Transferência bancária'],['other','Outro']];
- return <><Heading tag="TESOURARIA · PONTO DE VENDA" title="Pagamentos" desc="Terminal de recebimentos, pagamentos parciais, reconciliação e emissão de recibos." action={<button className="primary" onClick={start}><Plus size={16}/> Novo recebimento</button>}/>
- <div className="customer-kpis"><div><small>RECEBIDO HOJE</small><b>{fmt(todayTotal)}</b></div><div><small>RECEBIMENTOS HOJE</small><b>{today.length}</b></div><div><small>TOTAL RECEBIDO</small><b>{fmt(total)}</b></div><div><small>FACTURAS EM ABERTO</small><b>{invoices.length}</b></div></div>
- <div className="reading-toolbar"><div className="search"><Search size={16}/><input placeholder="Pesquisar cliente, factura ou referência…" value={q} onChange={e=>Q(e.target.value)}/></div><select value={methodFilter} onChange={e=>MF(e.target.value)}><option value="all">Todos os métodos</option>{methods.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
- <Table heads={['Data e hora','Cliente','Factura','Método','Referência','Valor','Estado','Recibo']} rows={filtered.map(p=>[new Date(p.paid_at).toLocaleString('pt-MZ'),<b>{p.customers?.full_name||'—'}</b>,p.invoices?.invoice_number||'—',methods.find(x=>x[0]===p.payment_method)?.[1]||p.payment_method,p.reference||'—',<b>{fmt(p.amount)}</b>,p.status,<button className="table-action" onClick={()=>S(p)}><FileText size={14}/> Abrir recibo</button>])}/>
- {open&&<Modal title="Terminal de recebimento" close={()=>O(false)}><form onSubmit={save} className="payment-terminal">
- <div className="form-section-title">1 · Seleccionar factura</div><label>Factura / Cliente<select required value={f.invoice_id} onChange={e=>{const x=invoices.find(i=>i.id===e.target.value);F(v=>({...v,invoice_id:e.target.value,amount:x?String(x.balance_due):''}))}}><option value="">Escolher factura em aberto</option>{invoices.map(i=><option key={i.id} value={i.id}>{i.invoice_number} · {i.customers?.full_name} · Saldo {fmt(i.balance_due)}</option>)}</select></label>
- {selected&&<div className="tariff-preview"><span>Cliente <b>{selected.customers?.full_name}</b></span><span>Código <b>{selected.customers?.customer_code||'—'}</b></span><span>Saldo em dívida <b>{fmt(selected.balance_due)}</b></span></div>}
- <div className="form-section-title">2 · Valor e método</div><div className="formgrid"><label>Valor a receber (MT)<input required type="number" min="0.01" max={selected?.balance_due||undefined} step="0.01" value={f.amount} onChange={e=>F(v=>({...v,amount:e.target.value}))}/></label><label>Valor entregue pelo cliente (MT)<input type="number" min="0" step="0.01" value={f.received} onChange={e=>F(v=>({...v,received:e.target.value}))} disabled={f.payment_method!=='cash'}/></label></div>
- {f.payment_method==='cash'&&received>=amount&&amount>0&&<div className="location-preview"><span>Troco a devolver</span><b>{fmt(received-amount)}</b></div>}
- <label>Método de pagamento<select value={f.payment_method} onChange={e=>F(v=>({...v,payment_method:e.target.value,received:''}))}>{methods.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
- <label>Referência / ID da transacção<input value={f.reference} onChange={e=>F(v=>({...v,reference:e.target.value}))} placeholder="Referência M-Pesa, e-Mola, banco…"/></label>
- <div className="invoice-total"><div><span>Valor a registar</span><b>{fmt(amount)}</b></div><div className="grand"><span>Saldo após pagamento</span><b>{fmt(Math.max(0,Number(selected?.balance_due||0)-amount))}</b></div></div>
- <button className="primary" disabled={busy||!selected||amount<=0||amount>Number(selected?.balance_due||0)}>{busy?'A processar recebimento…':'Confirmar e emitir recibo'}</button>
+
+ const chooseCustomer=async(customer:any)=>{
+  SC(customer);CS('');CR([]);CI([]);LR(null);SI('all');E('');N('');
+  IL(true);
+  const [invoiceResult,readingResult]=await Promise.all([
+   supabase!.from('invoices').select('id,invoice_number,issue_date,due_date,period_start,period_end,consumption_m3,total_amount,balance_due,status,currency_code,reading_id').eq('org_id',org.id).eq('customer_id',customer.id).gt('balance_due',0).in('status',['issued','partially_paid','overdue']).order('due_date',{ascending:true}).order('issue_date',{ascending:true}),
+   supabase!.from('meter_readings').select('id,previous_reading,current_reading,consumption_m3,read_at,meters(meter_number)').eq('org_id',org.id).eq('customer_id',customer.id).order('read_at',{ascending:false}).limit(1)
+  ]);
+  IL(false);
+  if(invoiceResult.error||readingResult.error){E('Erro ao carregar a conta do consumidor: '+(invoiceResult.error?.message||readingResult.error?.message));return}
+  const list=invoiceResult.data||[];
+  CI(list);LR(readingResult.data?.[0]||null);
+  const total=list.reduce((sum:any,x:any)=>sum+Number(x.balance_due||0),0);
+  F(v=>({...v,amount:total.toFixed(2),cash_received:total.toFixed(2),request_id:crypto.randomUUID()}));
+ };
+
+ const chooseScope=(invoiceId:string)=>{
+  SI(invoiceId);
+  const target=invoiceId==='all'?totalDebt:Number(dueInvoices.find(x=>x.id===invoiceId)?.balance_due||0);
+  F(v=>({...v,amount:target.toFixed(2),cash_received:target.toFixed(2),request_id:crypto.randomUUID()}));
+ };
+
+ const updateAmount=(value:string)=>{
+  const oldAmount=Number(form.amount)||0;
+  const cashWasExact=!form.cash_received||Math.abs((Number(form.cash_received)||0)-oldAmount)<0.005;
+  F(v=>({...v,amount:value,cash_received:v.payment_method==='cash'&&cashWasExact?value:v.cash_received,request_id:crypto.randomUUID()}));
+ };
+
+ const save=async(e:FormEvent)=>{
+  e.preventDefault();E('');N('');
+  if(!selectedCustomer){E('Selecciona primeiro o consumidor.');return}
+  if(invoiceLoading){E('A conta ainda está a carregar.');return}
+  if(!dueInvoices.length||effectiveDebt<=0){E('Este consumidor não tem saldo em dívida para receber.');return}
+  if(!Number.isFinite(amount)||amount<=0||amount>effectiveDebt+0.001){E('O valor deve ser superior a zero e não pode ultrapassar o saldo apresentado.');return}
+  if(form.payment_method==='cash'&&(!Number.isFinite(cashReceived)||cashReceived<amount)){E('O dinheiro entregue deve cobrir o valor a pagar.');return}
+  if(needsReference&&!form.reference.trim()){E('Introduz a referência da transacção para este método de pagamento.');return}
+  if(!form.request_id){E('Não foi possível gerar o identificador seguro da operação. Fecha e abre novamente o terminal.');return}
+
+  B(true);
+  try{
+   const {data,error}=await supabase!.rpc('record_customer_payment',{
+    p_customer_id:selectedCustomer.id,
+    p_amount:amount,
+    p_payment_method:form.payment_method,
+    p_request_id:form.request_id,
+    p_reference:form.reference.trim()||null,
+    p_scope_invoice_id:scopeInvoiceId==='all'?null:scopeInvoiceId,
+    p_cash_received:form.payment_method==='cash'?cashReceived:null
+   });
+   if(error)throw error;
+   const paid={
+    ...data,
+    paid_at:data.paid_at||new Date().toISOString(),
+    customers:selectedCustomer,
+    status:'confirmed',
+    is_receipt:true
+   };
+   O(false);S(paid);
+   F({amount:'',cash_received:'',payment_method:'cash',reference:'',request_id:''});
+   await load();
+  }catch(err:any){
+   E(err?.message||'Não foi possível registar o pagamento. A operação não foi confirmada.');
+  }finally{B(false)}
+ };
+
+ const filtered=rows.filter(p=>
+  ((p.customers?.full_name||'')+' '+(p.customers?.customer_code||'')+' '+(p.receipt_number||p.invoices?.map((x:any)=>x.invoice_number).join(' ')||'')+' '+(p.reference||'')).toLowerCase().includes(q.toLowerCase())
+  &&(methodFilter==='all'||p.payment_method===methodFilter)
+ );
+ const todayKey=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Maputo'});
+ const today=rows.filter(p=>new Date(p.paid_at).toLocaleDateString('en-CA',{timeZone:'Africa/Maputo'})===todayKey&&p.status==='confirmed');
+ const todayTotal=today.reduce((n,p)=>n+Number(p.amount||0),0);
+ const total=rows.filter(p=>p.status==='confirmed').reduce((n,p)=>n+Number(p.amount||0),0);
+ const receiptInvoices=(receipt?.allocations||[]).map((x:any)=>x.invoice_number).filter(Boolean).join(', ');
+ const paymentLabel=(method:string)=>methods.find(x=>x[0]===method)?.[1]||method;
+
+ return <><Heading tag="TESOURARIA · PONTO DE VENDA" title="Pagamentos" desc="Atendimento por consumidor, consulta automática da dívida, liquidação total ou parcial e recibos." action={<button className="primary" onClick={resetTerminal}><Plus size={16}/> Novo recebimento</button>}/>
+ <div className="customer-kpis">
+  <div><small>RECEBIDO HOJE</small><b>{fmt(todayTotal)}</b></div>
+  <div><small>RECEBIMENTOS HOJE</small><b>{today.length}</b></div>
+  <div><small>TOTAL RECEBIDO</small><b>{fmt(total)}</b></div>
+  <div><small>FACTURAS EM ABERTO</small><b>{openInvoiceCount}</b></div>
+ </div>
+ {error&&!open&&!receipt&&<div className="aqua-error">{error}</div>}
+ {notice&&!open&&!receipt&&<div className="aqua-success"><CheckCircle2 size={16}/>{notice}</div>}
+ <div className="reading-toolbar">
+  <div className="search"><Search size={16}/><input placeholder="Pesquisar consumidor, recibo ou referência…" value={q} onChange={e=>Q(e.target.value)}/></div>
+  <select value={methodFilter} onChange={e=>MF(e.target.value)}><option value="all">Todos os métodos</option>{methods.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+  <button className="secondary" onClick={()=>void load()} disabled={loading}>{loading?'A actualizar…':'Actualizar'}</button>
+ </div>
+ <Table heads={['Data e hora','Consumidor','Recibo / factura','Método','Referência','Valor','Estado','Comprovativo']} rows={filtered.map(p=>[
+  new Date(p.paid_at).toLocaleString('pt-MZ'),
+  <b>{p.customers?.full_name||'—'}<small className="payment-code">{p.customers?.customer_code||''}</small></b>,
+  p.receipt_number||p.invoices?.invoice_number||'—',
+  paymentLabel(p.payment_method),
+  p.reference||'—',
+  <b>{fmt(p.amount)}</b>,
+  p.status,
+  <button className="table-action" onClick={()=>S(p)}><FileText size={14}/> Abrir recibo</button>
+ ])}/>
+ {open&&<Modal title="Terminal de recebimento" close={()=>{if(!busy)O(false)}}><form onSubmit={save} className="payment-terminal payment-terminal-v2">
+  <div className="payment-step-title"><span>1</span><div><b>Identificar consumidor</b><small>Pesquisa por nome, código ou número de telefone.</small></div></div>
+  {!selectedCustomer&&<div className="payment-customer-search">
+   <div className="search"><Search size={17}/><input autoFocus placeholder="Ex.: nome, CLI-..., 84… " value={customerSearch} onChange={e=>CS(e.target.value)}/></div>
+   {customerSearch.trim().length<2?<div className="payment-hint">Escreve pelo menos 2 caracteres para procurar o consumidor.</div>:customerSearchBusy?<div className="payment-hint">A procurar consumidores…</div>:customerResults.length?<div className="payment-customer-results">{customerResults.map(c=><button type="button" key={c.id} className="payment-customer-result" onClick={()=>void chooseCustomer(c)}>
+    <span className="payment-customer-avatar">{(c.full_name||'C').slice(0,1).toUpperCase()}</span>
+    <span className="payment-customer-main"><b>{c.full_name}</b><small>{c.customer_code} · {c.phone||'Sem telefone'} · {c.locality||c.address||'Sem endereço'}</small></span>
+    <span className="payment-result-arrow">Seleccionar</span>
+   </button>)}</div>:<div className="payment-hint">Não foi encontrado nenhum consumidor com esses dados.</div>}
+  </div>}
+  {selectedCustomer&&<div className="payment-selected-customer">
+   <div className="payment-selected-head"><div className="payment-customer-avatar">{(selectedCustomer.full_name||'C').slice(0,1).toUpperCase()}</div><div className="payment-customer-main"><b>{selectedCustomer.full_name}</b><small>{selectedCustomer.customer_code} · {selectedCustomer.phone||'Sem telefone'} · {selectedCustomer.locality||selectedCustomer.address||'Endereço não indicado'}</small></div><button type="button" className="secondary" disabled={busy} onClick={()=>{SC(null);CI([]);LR(null);SI('all');F({amount:'',cash_received:'',payment_method:'cash',reference:'',request_id:crypto.randomUUID()});CS('')}}>Trocar</button></div>
+   <div className="payment-account-summary">
+    <div><small>SALDO TOTAL EM DÍVIDA</small><b>{invoiceLoading?'A calcular…':fmt(totalDebt)}</b></div>
+    <div><small>FACTURAS EM ABERTO</small><b>{invoiceLoading?'—':dueInvoices.length}</b></div>
+    <div><small>ÚLTIMA LEITURA</small><b>{lastReading?Number(lastReading.current_reading).toLocaleString('pt-MZ')+' m³':'Sem leitura'}</b><small>{lastReading?new Date(lastReading.read_at).toLocaleDateString('pt-MZ'):'—'}</small></div>
+    <div><small>ÚLTIMO CONSUMO</small><b>{lastReading?Number(lastReading.consumption_m3).toLocaleString('pt-MZ')+' m³':'—'}</b><small>{lastReading?.meters?.meter_number||'Contador não identificado'}</small></div>
+   </div>
+   <div className="payment-invoice-heading"><div><b>Facturas pendentes</b><small>Escolhe uma factura ou liquida a dívida total. O valor é preenchido automaticamente.</small></div><span>{dueInvoices.length} registo(s)</span></div>
+   {invoiceLoading?<div className="payment-hint">A carregar facturas e leituras do consumidor…</div>:!dueInvoices.length?<div className="payment-no-debt"><CheckCircle2 size={22}/><b>Este consumidor não tem saldo em dívida.</b><span>Não existe nenhum pagamento pendente para registar.</span></div>:<>
+    <button type="button" className={'payment-invoice-option payment-all-option '+(scopeInvoiceId==='all'?'selected':'')} onClick={()=>chooseScope('all')}>
+     <span className="payment-option-radio"/><span className="payment-option-info"><b>Liquidar dívida total</b><small>Distribuir automaticamente pelas facturas mais antigas primeiro.</small></span><strong>{fmt(totalDebt)}</strong>
+    </button>
+    <div className="payment-invoice-list">{dueInvoices.map(inv=><button type="button" key={inv.id} className={'payment-invoice-option '+(scopeInvoiceId===inv.id?'selected':'')} onClick={()=>chooseScope(inv.id)}>
+     <span className="payment-option-radio"/><span className="payment-option-info"><b>{inv.invoice_number}</b><small>{inv.period_start&&inv.period_end?new Date(inv.period_start+'T00:00:00').toLocaleDateString('pt-MZ')+' – '+new Date(inv.period_end+'T00:00:00').toLocaleDateString('pt-MZ'):'Período não indicado'} · {Number(inv.consumption_m3||0).toLocaleString('pt-MZ')} m³ · Venc. {new Date(inv.due_date+'T00:00:00').toLocaleDateString('pt-MZ')}</small></span><strong>{fmt(inv.balance_due)}</strong>
+    </button>)}</div>
+   </>}
+  </div>}
+  {selectedCustomer&&dueInvoices.length>0&&<><div className="payment-step-title"><span>2</span><div><b>Confirmar pagamento</b><small>O sistema distribui o valor pelas facturas seleccionadas e actualiza os saldos na mesma transacção.</small></div></div>
+   <div className="payment-checkout">
+    <div className="payment-checkout-fields">
+     <label>Valor a pagar (MT)<input required type="number" inputMode="decimal" min="0.01" max={effectiveDebt||undefined} step="0.01" value={form.amount} onChange={e=>updateAmount(e.target.value)} disabled={invoiceLoading}/></label>
+     <label>Método de pagamento<select value={form.payment_method} onChange={e=>F(v=>({...v,payment_method:e.target.value,cash_received:e.target.value==='cash'?(v.amount||''): '',request_id:crypto.randomUUID()}))}>{methods.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+     {form.payment_method==='cash'&&<label>Valor entregue pelo consumidor (MT)<input required type="number" inputMode="decimal" min={form.amount||'0'} step="0.01" value={form.cash_received} onChange={e=>F(v=>({...v,cash_received:e.target.value,request_id:crypto.randomUUID()}))}/></label>}
+     {needsReference&&<label>Referência da transacção<input required value={form.reference} onChange={e=>F(v=>({...v,reference:e.target.value,request_id:crypto.randomUUID()}))} placeholder="ID da operação / referência"/></label>}
+    </div>
+    <div className="payment-totals">
+     <div><span>Saldo a liquidar</span><b>{fmt(effectiveDebt)}</b></div>
+     <div><span>Valor a receber</span><b>{fmt(amount)}</b></div>
+     <div className="payment-balance-after"><span>Saldo depois deste pagamento</span><b>{fmt(Math.max(0,effectiveDebt-(Number.isFinite(amount)?amount:0)))}</b></div>
+     {form.payment_method==='cash'&&amount>0&&cashReceived>=amount&&<div className="payment-change"><span>Troco a devolver</span><b>{fmt(change)}</b></div>}
+    </div>
+    <button className="payment-confirm-button" disabled={busy||invoiceLoading||!dueInvoices.length||!Number.isFinite(amount)||amount<=0||amount>effectiveDebt+0.001||(form.payment_method==='cash'&&cashReceived<amount)||(needsReference&&!form.reference.trim())}>
+     {busy?'A registar e a actualizar a conta…':'Confirmar recebimento de '+fmt(amount)}
+    </button>
+    <small className="payment-secure-note">O pagamento, a distribuição pelas facturas e o recibo são gravados na mesma transacção. Uma repetição da mesma operação não duplica o recebimento.</small>
+   </div>
+  </>}
+  <ErrorText value={error}/>
  </form></Modal>}
- {receipt&&<Modal title="Recibo de pagamento" close={()=>S(null)}><div className="invoice-print"><div className="invoice-brand"><div className="logo"><Droplets/></div><div><h2>AquaGest</h2><small>Comprovativo de recebimento</small></div></div><div className="invoice-meta"><div><small>RECIBO</small><b>{receipt.id?String(receipt.id).slice(0,8).toUpperCase():'REC-'+new Date(receipt.paid_at).getTime().toString().slice(-8)}</b></div><div><small>DATA</small><b>{new Date(receipt.paid_at).toLocaleString('pt-MZ')}</b></div><div><small>ESTADO</small><b>{receipt.status}</b></div></div><div className="invoice-customer"><small>RECEBEMOS DE</small><h3>{receipt.customers?.full_name||'Cliente'}</h3><p>Código: {receipt.customers?.customer_code||'—'}</p><p>Factura: {receipt.invoices?.invoice_number||'—'}</p></div><div className="invoice-total"><div><span>Método</span><b>{methods.find(x=>x[0]===receipt.payment_method)?.[1]||receipt.payment_method}</b></div><div><span>Referência</span><b>{receipt.reference||'—'}</b></div><div className="grand"><span>Valor recebido</span><b>{fmt(receipt.amount)}</b></div></div><p className="invoice-note">Recibo gerado pelo AquaGest. Guarde este comprovativo.</p></div><div className="invoice-actions no-print"><button className="secondary" onClick={()=>S(null)}>Fechar</button><button className="primary" onClick={()=>window.print()}><FileText size={15}/> Imprimir / Guardar PDF</button></div></Modal>}</>;
+ {receipt&&<Modal title="Recibo de pagamento" close={()=>S(null)}><div className="invoice-print">
+  <div className="invoice-brand"><div className="logo"><Droplets/></div><div><h2>AquaGest</h2><small>Comprovativo de recebimento</small></div></div>
+  <div className="invoice-meta"><div><small>RECIBO</small><b>{receipt.receipt_number||('REC-'+String(receipt.id||'').slice(0,8).toUpperCase())}</b></div><div><small>DATA</small><b>{new Date(receipt.paid_at||receipt.created_at).toLocaleString('pt-MZ')}</b></div><div><small>ESTADO</small><b>Confirmado</b></div></div>
+  <div className="invoice-customer"><small>RECEBEMOS DE</small><h3>{receipt.customers?.full_name||'Consumidor'}</h3><p>Código: {receipt.customers?.customer_code||'—'}</p></div>
+  <div className="payment-receipt-allocation"><b>Facturas liquidadas</b>{(receipt.allocations||[]).length?(receipt.allocations||[]).map((a:any)=><div key={a.payment_id||a.invoice_id}><span>{a.invoice_number||'Factura'}{a.consumption_m3!=null?' · '+Number(a.consumption_m3).toLocaleString('pt-MZ')+' m³':''}</span><b>{fmt(a.amount)}</b></div>):<div><span>{receipt.invoices?.invoice_number||'Pagamento registado'}</span><b>{fmt(receipt.amount||receipt.total_amount)}</b></div>}</div>
+  <div className="invoice-total"><div><span>Método</span><b>{paymentLabel(receipt.payment_method)}</b></div><div><span>Referência</span><b>{receipt.reference||'—'}</b></div>{receipt.cash_received!=null&&<div><span>Dinheiro entregue</span><b>{fmt(receipt.cash_received)}</b></div>}{Number(receipt.change_due||0)>0&&<div><span>Troco devolvido</span><b>{fmt(receipt.change_due)}</b></div>}<div className="grand"><span>Total recebido</span><b>{fmt(receipt.total_amount??receipt.amount)}</b></div></div>
+  <p className="invoice-note">Recibo gerado pelo AquaGest. Guarde este comprovativo.</p>
+ </div><div className="invoice-actions no-print"><button className="secondary" onClick={()=>S(null)}>Fechar</button><button className="primary" onClick={()=>window.print()}><FileText size={15}/> Imprimir / Guardar PDF</button></div></Modal>}
+ </>;
 }
 
 function Staff({org,role}:{org:Org;role:string}){const [rows,R]=useState<any[]>([]);const [open,O]=useState(false);const [busy,B]=useState(false);const [f,F]=useState({email:'',full_name:'',role:'reader'});const canManage=['owner','admin'].includes(role);const load=async()=>{const {data,error}=await supabase!.from('organization_members').select('id,user_id,role,created_at').eq('org_id',org.id).order('created_at');if(error){alert(error.message);return}const ids=(data||[]).map(x=>x.user_id);const profiles=ids.length?await supabase!.from('profiles').select('id,full_name').in('id',ids):{data:[]};R((data||[]).map(x=>({...x,full_name:profiles.data?.find(p=>p.id===x.user_id)?.full_name||'Utilizador '+x.user_id.slice(0,8)})))};useEffect(()=>{load()},[org.id]);const invite=async(e:FormEvent)=>{e.preventDefault();B(true);const {data,error}=await supabase!.functions.invoke('invite-member',{body:{org_id:org.id,email:f.email,full_name:f.full_name,role:f.role}});B(false);if(error||data?.error){alert(data?.error||error?.message||'Não foi possível enviar o convite.');return}alert('Convite enviado para '+f.email+'.');O(false);F({email:'',full_name:'',role:'reader'});load()};const change=async(id:string,next:string)=>{const {error}=await supabase!.rpc('update_org_member_role',{p_member_id:id,p_role:next});if(error)alert(error.message);else load()};return <><Heading tag="ADMINISTRAÇÃO" title="Equipa e permissões" desc="Convida colaboradores e controla o acesso por função." action={canManage?<button className="primary" onClick={()=>O(true)}><Plus size={16}/> Convidar colaborador</button>:undefined}/><div className="callout">Cada colaborador recebe apenas as permissões correspondentes ao seu perfil. A função de proprietário não pode ser atribuída por administradores.</div><Table heads={['Colaborador','Perfil','Desde','Permissões']} rows={rows.map(x=>[<div className="staff-person"><span>{x.full_name.slice(0,1).toUpperCase()}</span><div><b>{x.full_name}</b><small>{x.user_id}</small></div></div>,canManage&&x.role!=='owner'?<select value={x.role} onChange={e=>change(x.id,e.target.value)}><option value="admin" disabled={role!=='owner'}>Administrador</option><option value="manager">Gestor</option><option value="finance">Financeiro</option><option value="reader">Leiturista</option><option value="technician">Técnico</option><option value="customer_service">Atendimento</option><option value="cashier">Caixa</option></select>:x.role,<>{new Date(x.created_at).toLocaleDateString('pt-MZ')}</>,x.role==='owner'?'Controlo total':x.role==='admin'?'Administração':x.role==='reader'?'Leituras atribuídas':x.role==='finance'?'Facturação e pagamentos':x.role==='technician'?'Operações técnicas':'Acesso operacional'])}/>{open&&<Modal title="Convidar colaborador" close={()=>O(false)}><form onSubmit={invite}><label>Nome completo<input value={f.full_name} onChange={e=>F({...f,full_name:e.target.value})} placeholder="Nome do colaborador"/></label><label>Email<input required type="email" value={f.email} onChange={e=>F({...f,email:e.target.value})} placeholder="colaborador@empresa.co.mz"/></label><label>Perfil de acesso<select value={f.role} onChange={e=>F({...f,role:e.target.value})}><option value="reader">Leiturista</option><option value="technician">Técnico</option><option value="finance">Financeiro</option><option value="cashier">Caixa</option><option value="customer_service">Atendimento</option><option value="manager">Gestor</option>{role==='owner'&&<option value="admin">Administrador</option>}</select></label><p className="form-hint">O convite será enviado por email através do serviço de autenticação Supabase. O colaborador terá de aceitar e criar a sua sessão.</p><button className="primary" disabled={busy}>{busy?'A enviar convite…':'Enviar convite'}</button></form></Modal>}</>}
