@@ -213,7 +213,7 @@ begin
  insert into public.meter_readings(org_id,meter_id,customer_id,previous_reading,current_reading,consumption_m3,read_at,photo_path,latitude,longitude,notes,status,created_by)
  values(v_meter.org_id,v_meter.id,v_customer.id,v_prev,p_current_reading,v_usage,coalesce(p_read_at,now()),p_photo_path,p_latitude,p_longitude,p_notes,'submitted',auth.uid()) returning id into v_reading;
  insert into public.invoices(org_id,customer_id,reading_id,issue_date,due_date,consumption_m3,subtotal,tax_amount,total_amount,balance_due,currency_code,status,tariff_snapshot)
- values(v_meter.org_id,v_customer.id,v_reading,coalesce(p_read_at::date,current_date),coalesce(p_read_at::date,current_date)+15,v_usage,v_sub,v_tax,v_total,v_total,'MZN','draft',
+ values(v_meter.org_id,v_customer.id,v_reading,coalesce(p_read_at::date,current_date),coalesce(p_read_at::date,current_date)+15,v_usage,v_sub,v_tax,v_total,v_total,'MZN','issued',
  jsonb_build_object('tariff_id',v_tariff.id,'tariff_name',v_tariff.name,'price_per_m3',v_tariff.price_per_m3,'fixed_fee',v_tariff.fixed_fee,'tax_rate',v_tariff.tax_rate,'calculated_at',now())) returning id into v_invoice;
  insert into public.invoice_items(org_id,invoice_id,description,quantity,unit_price,line_total) values(v_meter.org_id,v_invoice,'Consumo de água',v_usage,v_tariff.price_per_m3,round(v_usage*v_tariff.price_per_m3,2));
  if v_tariff.fixed_fee>0 then insert into public.invoice_items(org_id,invoice_id,description,quantity,unit_price,line_total) values(v_meter.org_id,v_invoice,'Taxa fixa',1,v_tariff.fixed_fee,v_tariff.fixed_fee); end if;
