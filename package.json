@@ -1,1 +1,63 @@
-{"name":"aquagest","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"vite --host 0.0.0.0","build":"tsc -b && vite build","preview":"vite preview --host 0.0.0.0","typecheck":"tsc -b --pretty false"},"dependencies":{"@supabase/supabase-js":"2.57.4","lucide-react":"0.468.0","maplibre-gl":"5.6.2","react":"19.1.1","react-dom":"19.1.1"},"devDependencies":{"@types/react":"19.1.12","@types/react-dom":"19.1.9","@vitejs/plugin-react":"5.0.2","typescript":"5.9.2","vite":"7.1.5"}}
+{
+  "name": "aquagest",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc -b --pretty false",
+    "desktop": "electron .",
+    "package:win": "npm run build && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.57.4",
+    "lucide-react": "0.468.0",
+    "maplibre-gl": "5.6.2",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.12",
+    "@types/react-dom": "19.1.9",
+    "@vitejs/plugin-react": "5.0.2",
+    "typescript": "5.9.2",
+    "vite": "7.1.5",
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "mz.aquagest.desktop",
+    "productName": "AquaGest",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/main.cjs",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AquaGest"
+    },
+    "artifactName": "AquaGest-Setup-${version}-${arch}.${ext}"
+  }
+}
