@@ -240,7 +240,7 @@ function Payments({org}:{org:Org}) {
  };
 
  const filtered=rows.filter(p=>
-  ((p.customers?.full_name||'')+' '+(p.customers?.customer_code||'')+' '+(p.receipt_number||p.invoices?.map((x:any)=>x.invoice_number).join(' ')||'')+' '+(p.reference||'')).toLowerCase().includes(q.toLowerCase())
+  ((p.customers?.full_name||'')+' '+(p.customers?.customer_code||'')+' '+(p.receipt_number||(Array.isArray(p.invoices)?p.invoices.map((x:any)=>x.invoice_number).join(' '):p.invoices?.invoice_number)||'')+' '+(p.reference||'')).toLowerCase().includes(q.toLowerCase())
   &&(methodFilter==='all'||p.payment_method===methodFilter)
  );
  const todayKey=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Maputo'});
@@ -267,7 +267,7 @@ function Payments({org}:{org:Org}) {
  <Table heads={['Data e hora','Consumidor','Recibo / factura','Método','Referência','Valor','Estado','Comprovativo']} rows={filtered.map(p=>[
   new Date(p.paid_at).toLocaleString('pt-MZ'),
   <b>{p.customers?.full_name||'—'}<small className="payment-code">{p.customers?.customer_code||''}</small></b>,
-  p.receipt_number||p.invoices?.invoice_number||'—',
+  p.receipt_number||(Array.isArray(p.invoices)?p.invoices.map((x:any)=>x.invoice_number).join(', '):p.invoices?.invoice_number)||'—',
   paymentLabel(p.payment_method),
   p.reference||'—',
   <b>{fmt(p.amount)}</b>,
