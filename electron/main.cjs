@@ -1,6 +1,19 @@
 const { app, BrowserWindow, shell, session, dialog } = require('electron');
 const path = require('node:path');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 const { autoUpdater } = require('electron-updater');
+
+const appHtmlPath = path.resolve(__dirname, '..', 'dist', 'index.html');
+const appHtmlUrl = pathToFileURL(appHtmlPath).href;
+
+function isTrustedAppUrl(candidate) {
+  try {
+    const target = new URL(candidate);
+    return target.protocol === 'file:' && path.resolve(fileURLToPath(target)) === appHtmlPath;
+  } catch {
+    return false;
+  }
+}
 
 let mainWindow;
 
@@ -26,6 +39,10 @@ function createWindow() {
   });
   mainWindow = win;
 
+  win.webContents.on('will-navigate', (event, navigationUrl) => {
+    if (!isTrustedAppUrl(navigationUrl)) event.preventDefault();
+  });
+
   win.once('ready-to-show', () => win.show());
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -33,7 +50,7 @@ function createWindow() {
     return { action: 'deny' };
   });
 
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  win.loadURL(appHtmlUrl);
 }
 
 function configureAutoUpdates() {
@@ -86,8 +103,13 @@ function configureAutoUpdates() {
 }
 
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(['media', 'geolocation', 'notifications'].includes(permission));
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const requestingUrl = details?.requestingUrl || webContents?.getURL() || '';
+    callback(Boolean(webContents && isTrustedAppUrl(requestingUrl) && permission === 'geolocation'));
+  });
+
+  session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
+    return Boolean(webContents && isTrustedAppUrl(webContents.getURL()) && permission === 'geolocation');
   });
 
   createWindow();
