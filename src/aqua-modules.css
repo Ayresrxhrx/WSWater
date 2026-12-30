@@ -1,0 +1,54 @@
+/* AquaGest enterprise modules */
+.aqua-modal{max-width:760px;max-height:88vh;overflow:auto}
+.aqua-subnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px;padding:7px;background:var(--surface-2,#f3f5f7);border-radius:12px}
+.aqua-subnav button{border:0;background:transparent;border-radius:8px;padding:9px 13px;color:var(--muted,#667085);font-weight:650;cursor:pointer}
+.aqua-subnav button.active{background:var(--surface,#fff);color:var(--text,#15202b);box-shadow:0 1px 4px #10182818}
+.aqua-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aqua-status{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:5px 10px;background:#f2f4f7;color:#475467;font-size:12px;font-weight:700}
+.aqua-status.good{background:#e9f8ef;color:#167447}
+.aqua-error{margin:12px 0;padding:11px 13px;border:1px solid #f2c5c5;background:#fff4f3;color:#a12c2c;border-radius:9px;font-size:13px}
+.aqua-success{display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:10px;background:#eaf8ef;color:#167447;font-weight:650}
+.aqua-insights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.aqua-insights>div{display:flex;flex-direction:column;gap:6px;padding:15px;background:var(--surface-2,#f7f8fa);border:1px solid var(--line,#e5e7eb);border-radius:12px}
+.aqua-insights b{font-size:12px;color:var(--muted,#667085)}
+.aqua-insights strong{font-size:24px;letter-spacing:-.6px}
+.aqua-insights small{font-size:11px;color:var(--muted,#667085)}
+.report-filters .formgrid{align-items:end}
+.report-run{align-self:end;min-height:42px}
+.code-field{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;min-height:170px}
+.aqua-toggle{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line,#e5e7eb)}
+.aqua-toggle:last-child{border-bottom:0}
+.aqua-toggle input{width:18px;height:18px;accent-color:#237a58}
+.aqua-toggles{margin:8px 0 18px}
+.cash-open{display:flex;justify-content:space-between;align-items:center;gap:20px;border-color:#a7e2c2;background:linear-gradient(110deg,#f0fbf4,#fff)}
+.cash-open h2{margin:7px 0;font-size:22px}
+.cash-open p{margin:0;color:var(--muted,#667085)}
+.portal-shell{min-height:100vh;background:var(--background,#f5f7fa);color:var(--text,#15202b)}
+.portal-header{height:70px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,4vw,54px)}
+.portal-header .brand{display:flex;align-items:center;gap:10px}
+.portal-header .brand .logo{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#e7f5ee;color:#168456}
+.portal-header .brand b{display:block;font-size:17px}
+.portal-header .brand small{display:block;color:#7b8794;font-size:9px;letter-spacing:1px}
+.portal-content{max-width:1240px;margin:auto;padding:28px clamp(16px,3vw,32px) 60px}
+.portal-content .panel{margin-bottom:18px}
+.portal-content .heading{margin-bottom:22px}
+.aqua-modal form{display:flex;flex-direction:column;gap:13px}
+.aqua-modal label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:650}
+.aqua-modal input,.aqua-modal select,.aqua-modal textarea{width:100%;min-width:0}
+.aqua-modal textarea{min-height:82px;resize:vertical}
+.aqua-modal .formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:850px){.aqua-insights{grid-template-columns:1fr}.cash-open{align-items:flex-start;flex-direction:column}.report-filters .formgrid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.aqua-modal .formgrid,.report-filters .formgrid{grid-template-columns:1fr}.portal-header{padding:0 14px}.portal-content{padding:18px 12px 40px}.aqua-subnav{overflow-x:auto;flex-wrap:nowrap}.aqua-subnav button{white-space:nowrap}}
+
+.aqua-status.warn{background:#fff5e6;color:#975a12}
+.aqua-file-button{position:relative;overflow:hidden;cursor:pointer;border:1px solid #d5e2e7;border-radius:8px;padding:10px 13px;display:inline-flex;align-items:center;gap:7px;color:#315b6d;font-size:11px;font-weight:700;background:#fff}
+.aqua-file-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.aqua-import-panel{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:18px}
+.aqua-import-panel small{display:block;margin-top:5px;color:#778b94;font-size:10px}
+.aqua-import-panel .aqua-row-actions{flex-shrink:0}
+.org select{flex:1;min-width:0;max-width:100%;color:#eaf5f8;background:#132f42;border:1px solid #ffffff20;border-radius:6px;padding:6px;font-size:10px;outline:none}
+.org select option{color:#173548;background:#fff}
+.navgroup .nav{min-height:38px}
+.navgroup .nav.active{box-shadow:inset 3px 0 #7bd8e2}
+.table-action.danger{color:#a12c2c}
+@media(max-width:700px){.aqua-import-panel{align-items:flex-start;flex-direction:column}.aqua-import-panel .aqua-row-actions{width:100%}.aqua-import-panel .aqua-row-actions button{flex:1}}

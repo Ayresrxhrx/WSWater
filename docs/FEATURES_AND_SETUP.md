@@ -1,0 +1,51 @@
+# AquaGest — Módulos empresariais
+
+Esta branch acrescenta módulos ao AquaGest existente, mantendo os registos anteriores e usando migrações aditivas.
+
+## Módulos acrescentados
+
+- Contratos e ligações: edição de ficha do consumidor, suspensão/reactivação, cadastro de ligações, contratos, pedidos de serviço e historial técnico de contadores.
+- Importação e exportação comercial: importação CSV com cabeçalhos em português ou inglês; exportação CSV para Excel. Tipos de consumidor aceites: `domestic`, `commercial`, `industrial`, `institutional`, `public`.
+- Ciclos de facturação: consolidação por período de facturas já geradas pela leitura do contador; não duplica facturas nem cria cobranças fictícias.
+- Planos de pagamento: 2 a 24 prestações semanais, quinzenais ou mensais; cobrança parcial de prestação ligada à factura original.
+- Caixa: abertura com fundo inicial, fecho e reconciliação com cálculo de diferença.
+- Relatórios: facturas, pagamentos, leituras, clientes, reclamações, manutenção e antiguidade de dívida; exportação CSV.
+- Rede GIS: zonas de abastecimento e pressão com geometria GeoJSON, ligação a activos/ramais e exportação GeoJSON.
+- Campo offline: fila local de leituras com GPS opcional e sincronização posterior.
+- Validação de leituras: aprovação/rejeição no servidor. A rejeição anula a factura ainda não paga; não permite rejeitar quando já existem pagamentos confirmados.
+- Documentos: armazenamento privado, links assinados de curta duração e metadados por organização.
+- Auditoria: registo de eventos comerciais, financeiros, técnicos e administrativos.
+- Preferências: moeda, idioma, fuso horário e preferências de notificação por utilizador.
+- Manutenção avançada: atribuição de técnicos, custos, relatório de resolução e consumo de materiais de inventário em transacção.
+- Interrupções: planeamento e registo de interrupções, activos/zonas, impacto e reposição prevista.
+- Portal do consumidor: após associação segura de uma conta autenticada a um consumidor, permite consultar facturas, pagamentos, leituras, contratos, planos e submeter pedidos.
+- Multi-organização: utilizadores com várias associações podem mudar de organização no menu lateral.
+
+## Migrações Supabase
+
+Executar pela ordem, sem apagar tabelas existentes:
+
+1. `202612300016_aquagest_commercial_billing_portal.sql`
+2. `202612300017_aquagest_maintenance_parts.sql`
+3. `202612300018_aquagest_payment_plans_reading_review.sql`
+
+As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
+
+## Configuração externa obrigatória
+
+- SMS: configurar os segredos do fornecedor usados por `dispatch-sms-queue`.
+- Convites e email: configurar SMTP/serviço de email usado por `invite-member`.
+- Pagamentos M-Pesa, e-Mola, mKesh e cartões: a interface permite registar pagamentos e referências; não existe gateway live sem contrato, credenciais, callbacks e testes de liquidação do fornecedor.
+- Backups automáticos e recuperação integral: configurar a retenção/PITR e backups do projecto Supabase, e testar uma restauração num projecto separado. A exportação CSV/GeoJSON/JSON da aplicação não substitui um backup integral.
+- Alertas automáticos recorrentes: dependem de agendamento/cron e credenciais do canal. Os módulos registam os dados e estados, mas não simulam envio de SMS/email.
+
+## Operação
+
+- As leituras sincronizadas são processadas pelo RPC do servidor; a fila offline local não deve ser apagada antes da sincronização.
+- O ciclo de facturação agrupa facturas existentes: o processo de leitura é que calcula consumo e emite a factura.
+- A análise de anomalias é uma sinalização estatística para revisão humana, não substitui verificação do contador.
+- GeoJSON pode ser criado/importado por ferramentas GIS externas e depois colado no módulo de zonas.
+
+## Build e distribuição
+
+A versão desktop deve ser incrementada em cada release para o Electron auto-updater. O workflow de Windows cria o instalador e publica a release GitHub; é necessário verificar o resultado da Actions e instalar a primeira versão que contém o mecanismo de actualização automática.
