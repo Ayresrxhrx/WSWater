@@ -15,6 +15,9 @@ Esta branch acrescenta módulos ao AquaGest existente, mantendo os registos ante
 - Campanhas de leitura: distribuição de contadores activos por leitor e zona, controlo de conclusão automático e relatório de produtividade dos últimos 30 dias.
 - Transferência de contadores: reassociação do contador e ligação a um novo consumidor, com evento técnico e auditoria numa única operação.
 - Manutenção preventiva: periodicidade por activo, técnico, prioridade e custo estimado; geração das ordens de trabalho vencidas.
+- Aprovações financeiras: pedidos de ajuste com separação entre solicitante e aprovador; a aprovação aplica a nota/ajuste e regista auditoria.
+- Histórico de sessões: registo de abertura e saída explícita da aplicação por organização, sem guardar tokens, palavras-passe ou IP.
+- Alertas operacionais: artigos abaixo do stock mínimo, amostras de água fora dos limites configurados e reservatórios com níveis percentuais baixos/altos.
 - Validação de leituras: aprovação/rejeição no servidor. A rejeição anula a factura ainda não paga; não permite rejeitar quando já existem pagamentos confirmados.
 - Documentos: armazenamento privado, links assinados de curta duração e metadados por organização.
 - Auditoria: registo de eventos comerciais, financeiros, técnicos e administrativos.
@@ -37,6 +40,11 @@ Executar pela ordem, sem apagar tabelas existentes:
 7. `202612300022_aquagest_rls_portal_performance.sql`
 8. `202612300023_aquagest_reading_campaigns_meter_transfer_preventive.sql`
 9. `202612300024_aquagest_reading_campaign_assignment_index.sql`
+10. `202612300025_aquagest_financial_approvals_session_history.sql`
+11. `202612300026_aquagest_operational_alert_thresholds.sql`
+12. `202612300027_aquagest_enforce_financial_maker_checker.sql`
+13. `202612300028_aquagest_approval_session_rpc_only_writes.sql`
+14. `202612300029_aquagest_final_foreign_key_indexes.sql`
 
 As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. As funções privilegiadas ficam no schema interno `private`; as funções RPC públicas são invocadoras `SECURITY INVOKER`, e os papéis `anon` não têm permissão de execução. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
 
@@ -56,6 +64,8 @@ As migrações criam tabelas com RLS, políticas por organização, funções RP
 - A análise de anomalias é uma sinalização estatística para revisão humana, não substitui verificação do contador.
 - Campanhas de leitura atribuem os contadores activos existentes no momento da criação; novos contadores precisam de nova campanha.
 - A criação de ordens preventivas está disponível manualmente; a execução periódica automática requer Supabase Cron.
+- Alertas de qualidade de água usam limites definidos pelo operador com base nas normas aplicáveis; não são valores legais predefinidos.
+- O histórico de sessão regista abertura da aplicação e saída explícita; não é um registo forense completo de sessões do servidor.
 - GeoJSON pode ser criado/importado por ferramentas GIS externas e depois colado no módulo de zonas.
 
 ## Build e distribuição
