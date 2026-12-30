@@ -96,7 +96,7 @@ export function AquaSlaWorkspace({org,role}:{org:Org;role:string}){
  const [form,F]=useState<any>({category:'billing',priority:'normal',first_response_minutes:'240',resolution_minutes:'1440'});
  const load=useCallback(async()=>{if(!supabase)return;L(true);E('');const [a,b]=await Promise.all([
   supabase.from('service_level_policies').select('*').eq('org_id',org.id).order('category').order('priority'),
-  supabase.from('customer_service_cases').select('id,case_number,category,subject,priority,status,due_at,created_at').eq('org_id',org.id).in('status',['open','assigned','in_progress','waiting_customer']).order('due_at',{ascending:true}).limit(100)
+  supabase.from('customer_service_cases').select('id,case_number,category,subject,priority,status,first_response_due_at,first_response_at,due_at,created_at').eq('org_id',org.id).in('status',['open','assigned','in_progress','waiting_customer']).order('due_at',{ascending:true}).limit(100)
  ]);const err=a.error||b.error;if(err)E(err.message);P(a.data||[]);C(b.data||[]);L(false)},[org.id]);
  useEffect(()=>{void load()},[load]);
  const save=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;B(true);E('');N('');
@@ -104,6 +104,7 @@ export function AquaSlaWorkspace({org,role}:{org:Org;role:string}){
   const {error}=await supabase.from('service_level_policies').upsert({org_id:org.id,category:form.category.trim(),priority:form.priority,first_response_minutes:Number(form.first_response_minutes),resolution_minutes:Number(form.resolution_minutes),is_active:true,created_by:user.user?.id||null,updated_at:new Date().toISOString()},{onConflict:'org_id,category,priority'});
   B(false);if(error)E(error.message);else{N('Política SLA guardada. Novos casos usarão automaticamente o prazo de resolução configurado.');await load()}
  };
+ const markFirstResponse=async(c:any)=>{if(!supabase)return;const {data:user}=await supabase.auth.getUser();const {error}=await supabase.from('customer_service_cases').update({first_response_at:new Date().toISOString()}).eq('org_id',org.id).eq('id',c.id).is('first_response_at',null);if(error)E(error.message);else{N('Primeira resposta registada por '+(user.user?.email||'utilizador autenticado')+'.');await load()}};
  const toggle=async(p:any)=>{if(!supabase)return;const {error}=await supabase.from('service_level_policies').update({is_active:!p.is_active,updated_at:new Date().toISOString()}).eq('id',p.id).eq('org_id',org.id);if(error)E(error.message);else load()};
  return <div className="enterprise-page">
   <PageHead eyebrow="ATENDIMENTO E NÍVEIS DE SERVIÇO" title="SLA & Atendimento" description="Define prazos de resposta e resolução por categoria e prioridade. Os novos casos recebem automaticamente a data limite." icon={Clock3} action={<button className="secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button>}/>
@@ -120,7 +121,7 @@ export function AquaSlaWorkspace({org,role}:{org:Org;role:string}){
    {loading?<Empty>A carregar políticas…</Empty>:policies.length?<div className="tablewrap"><table><thead><tr><th>Categoria</th><th>Prioridade</th><th>1.ª resposta</th><th>Resolução</th><th>Estado</th><th></th></tr></thead><tbody>{policies.map(p=><tr key={p.id}><td>{p.category}</td><td>{p.priority}</td><td>{p.first_response_minutes} min</td><td>{p.resolution_minutes} min</td><td>{p.is_active?'Activa':'Pausada'}</td><td>{canEdit&&<button className="secondary" onClick={()=>void toggle(p)}>{p.is_active?'Pausar':'Activar'}</button>}</td></tr>)}</tbody></table></div>:<Empty>Ainda não existem políticas. Cria uma para iniciar a gestão de SLA.</Empty>}
   </div>
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Casos em aberto</b><small>Casos ordenados pelo prazo limite.</small></div><AlertTriangle/></div>
-   {loading?<Empty>A carregar casos…</Empty>:cases.length?<div className="tablewrap"><table><thead><tr><th>Protocolo</th><th>Assunto</th><th>Prioridade</th><th>Estado</th><th>Prazo</th><th>Situação SLA</th></tr></thead><tbody>{cases.map(c=>{const late=c.due_at&&new Date(c.due_at).getTime()<Date.now();return <tr key={c.id}><td>{c.case_number}</td><td>{c.subject}</td><td>{c.priority}</td><td>{c.status}</td><td>{dateTime(c.due_at)}</td><td><span className={'exp-pill '+(late?'warn':'good')}>{!c.due_at?'Sem prazo':late?'Atrasado':'Dentro do prazo'}</span></td></tr>})}</tbody></table></div>:<Empty>Não existem casos em aberto.</Empty>}
+   {loading?<Empty>A carregar casos…</Empty>:cases.length?<div className="tablewrap"><table><thead><tr><th>Protocolo</th><th>Assunto</th><th>Prioridade</th><th>Estado</th><th>Prazo 1.ª resposta</th><th>Prazo de resolução</th><th>SLA</th><th>Acção</th></tr></thead><tbody>{cases.map(c=>{const late=c.due_at&&new Date(c.due_at).getTime()<Date.now();return <tr key={c.id}><td>{c.case_number}</td><td>{c.subject}</td><td>{c.priority}</td><td>{c.status}</td><td>{c.first_response_at?dateTime(c.first_response_at):dateTime(c.first_response_due_at)}</td><td>{dateTime(c.due_at)}</td><td><span className={'exp-pill '+(late?'warn':'good')}>{!c.due_at?'Sem prazo':late?'Resolução atrasada':'Dentro do prazo'}</span>{!c.first_response_at&&c.first_response_due_at&&new Date(c.first_response_due_at).getTime()<Date.now()&&<small>1.ª resposta atrasada</small>}</td><td>{!c.first_response_at&&role==='customer_service'?<button className="secondary" onClick={()=>void markFirstResponse(c)}>Marcar resposta</button>:'—'}</td></tr>})}</tbody></table></div>:<Empty>Não existem casos em aberto.</Empty>}
   </div>
  </div>;
 }
@@ -187,7 +188,7 @@ export function AquaFleetMaintenanceWorkspace({org,role}:{org:Org;role:string}){
  const load=useCallback(async()=>{if(!supabase)return;L(true);E('');const [a,b]=await Promise.all([
   supabase.from('fleet_vehicles').select('id,vehicle_code,registration_number,make,model,odometer_km,next_service_date,status').eq('org_id',org.id).order('registration_number'),
   supabase.from('fleet_maintenance_records').select('id,vehicle_id,service_type,description,service_date,odometer_km,next_service_date,cost,notes,fleet_vehicles(registration_number,vehicle_code)').eq('org_id',org.id).order('service_date',{ascending:false}).limit(100)
- ]);const err=a.error||b.error;if(err)E(err.message);V(a.data||[]);R(b.data||[]);if(!f.vehicle_id&&a.data?.[0])F((x:any)=>({...x,vehicle_id:a.data[0].id}));L(false)},[org.id]);
+ ]);const err=a.error||b.error;if(err)E(err.message);V(a.data||[]);R(b.data||[]);if(a.data?.[0])F((x:any)=>x.vehicle_id?x:{...x,vehicle_id:a.data[0].id});L(false)},[org.id]);
  useEffect(()=>{void load()},[load]);
  const save=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;B(true);E('');N('');
   const {data:user}=await supabase.auth.getUser();
@@ -249,7 +250,7 @@ export function AquaAssetInspectionsWorkspace({org,role}:{org:Org;role:string}){
   ]);
   const err=a.error||b.error||c.error;if(err)E(err.message);
   A(a.data||[]);R(b.data||[]);O(c.data||[]);
-  if(!f.asset_id&&a.data?.[0])F((v:any)=>({...v,asset_id:a.data[0].id}));
+  if(a.data?.[0])F((v:any)=>v.asset_id?v:{...v,asset_id:a.data[0].id});
   L(false);
  },[org.id]);
  useEffect(()=>{void load()},[load]);
