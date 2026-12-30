@@ -127,3 +127,23 @@
 .exp-location-history{display:flex;flex-direction:column;gap:10px}
 .exp-location-history>b{font-size:13px}
 @media(max-width:650px){.exp-security-status{grid-template-columns:1fr}.exp-api-scopes{grid-template-columns:1fr}.exp-factor,.exp-tracking-consent{align-items:flex-start;flex-direction:column}.exp-tracking-record{align-items:stretch;flex-direction:column}.exp-tracking-record button{width:100%}.exp-mfa-code>*{flex:1 1 100%}.exp-mfa-code input{max-width:none}}
+
+
+/* AquaGest completion workspaces */
+.enterprise-page{display:flex;flex-direction:column;gap:16px;min-width:0}
+.enterprise-page .heading{margin-bottom:2px}
+.aqua-platform-form{display:flex;flex-direction:column;gap:14px;padding:18px}
+.aqua-platform-form.formgrid{display:grid;align-items:end}
+.aqua-platform-form label{display:flex;flex-direction:column;gap:6px;color:var(--muted,#647582);font-size:12px;font-weight:650;min-width:0}
+.aqua-platform-form input,.aqua-platform-form select,.aqua-platform-form textarea{width:100%;min-width:0;min-height:39px;padding:9px 11px;border:1px solid var(--border,#dce3e8);border-radius:8px;background:var(--surface,#fff);color:var(--text,#18242e);font:inherit;font-size:12px;outline:none}
+.aqua-platform-form input:focus,.aqua-platform-form select:focus,.aqua-platform-form textarea:focus{border-color:#48a4b7;box-shadow:0 0 0 3px #48a4b71a}
+.aqua-platform-form textarea{resize:vertical;min-height:82px}
+.aqua-platform-form .formgrid{padding:0}
+.aqua-platform-form .exp-form-actions{grid-column:1/-1}
+.exp-panel>.aqua-platform-form:not(.formgrid){padding:18px}
+.enterprise-page .exp-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.enterprise-page .exp-kpis .metric{margin:0}
+.enterprise-page .tablewrap small{display:block;color:var(--muted,#84919b);font-size:10px;margin-top:3px}
+.enterprise-page .form-hint{padding:0 18px 16px;line-height:1.6}
+@media(max-width:850px){.enterprise-page .exp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.aqua-platform-form.formgrid{grid-template-columns:1fr}.aqua-platform-form{padding:14px}.enterprise-page .heading{gap:10px}}
