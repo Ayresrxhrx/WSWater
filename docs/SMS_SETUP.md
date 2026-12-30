@@ -27,6 +27,6 @@ Nunca guardar a chave SMS no React, em variáveis `VITE_*`, no GitHub ou em fich
 
 ## Custos
 
-A página pública do fornecedor consultada indica preço por escalão, mínimo de compra de 1.000 créditos e tarifa inicial publicada de USD 0,025 por SMS até 1.000 créditos. Um SMS pode usar mais de um crédito conforme o comprimento e caracteres. Confirmar os preços no painel do fornecedor antes de comprar créditos. O remetente NETMSG pode ser usado sem Sender ID próprio; o Sender ID personalizado tem custo adicional.
+A página oficial em português consultada apresenta preço base de 1,50 MT por crédito até 1.000 créditos, com compra mínima de 1.000 créditos. Para Moçambique, uma parte de SMS até 160 caracteres (ou 70 com acentos) consome 1 crédito. Angola usa 1,2 créditos por parte. Os escalões seguintes reduzem o preço por crédito. Confirmar o preço no painel antes de comprar créditos. O remetente NETMSG pode ser usado sem Sender ID próprio; o Sender ID personalizado tem custo adicional.
 
-Documentação do fornecedor: https://www.interweb.co.mz/en/sms-transaccional
+Documentação oficial do fornecedor: https://www.interweb.co.mz/sms-transaccional
