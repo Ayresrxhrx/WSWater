@@ -106,3 +106,16 @@ table th { position: sticky; top: 0; z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Runtime resilience and offline state */
+.ag-network{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:11px 16px;background:#fff4df;border-bottom:1px solid #f0d5a5;color:#80520c;font-size:12px;line-height:1.45}
+.ag-network svg{flex:none}.ag-network b{font-weight:800}
+.ag-crash{min-height:100vh;display:grid;place-items:center;padding:22px;background:linear-gradient(135deg,#f2f7f8,#e9f1f4)}
+.ag-crash-card{width:min(520px,100%);padding:30px;background:#fff;border:1px solid #dfe9ed;border-radius:18px;box-shadow:0 18px 60px #0b334415}
+.ag-crash-card>span{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:#fff2e5;color:#b36a18;margin-bottom:20px}
+.ag-crash-card>small{font-size:9px;letter-spacing:1.4px;color:#1683a0;font-weight:900}
+.ag-crash-card h1{font:800 25px Manrope;color:#17394d;margin:9px 0}
+.ag-crash-card p{font-size:12px;line-height:1.65;color:#6c818b}
+.ag-crash-card details{margin:18px 0;padding:12px;background:#f7f9fa;border-radius:9px;color:#667b84;font-size:11px}
+.ag-crash-card details code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+.ag-crash-card .primary{margin-top:5px}
