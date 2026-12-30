@@ -1,9 +1,10 @@
 -- AquaGest security hardening and audit trail
--- Applied to Supabase project ylzoartytjekefblrmko on 2026-12-30.
+-- Covers tenant-scoped business data, audit immutability and authenticated session events.
 
 drop policy if exists audit_log_insert_member on public.audit_log;
 drop policy if exists audit_log_delete_admin on public.audit_log;
 drop policy if exists audit_log_select_org on public.audit_log;
+drop policy if exists audit_log_select_security_team on public.audit_log;
 create policy audit_log_select_security_team on public.audit_log for select to authenticated
 using (private.has_org_role(org_id,array['owner','admin','manager']));
 
