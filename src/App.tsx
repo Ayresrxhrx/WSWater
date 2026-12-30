@@ -161,7 +161,7 @@ function Payments({org}:{org:Org}) {
    const failure=byName.error||byCode.error||byPhone.error;
    if(failure){E('Não foi possível pesquisar consumidores: '+failure.message);CR([])}
    else{
-    const unique=new Map<string,any>();
+    const unique=new globalThis.Map<string,any>();
     for(const c of [...(byName.data||[]),...(byCode.data||[]),...(byPhone.data||[])])unique.set(c.id,c);
     CR([...unique.values()].slice(0,20));
    }
@@ -322,7 +322,7 @@ function Payments({org}:{org:Org}) {
     <small className="payment-secure-note">O pagamento, a distribuição pelas facturas e o recibo são gravados na mesma transacção. Uma repetição da mesma operação não duplica o recebimento.</small>
    </div>
   </>}
-  <ErrorText value={error}/>
+  {error&&<div className="aqua-error">{error}</div>}
  </form></Modal>}
  {receipt&&<Modal title="Recibo de pagamento" close={()=>S(null)}><div className="invoice-print">
   <div className="invoice-brand"><div className="logo"><Droplets/></div><div><h2>AquaGest</h2><small>Comprovativo de recebimento</small></div></div>
