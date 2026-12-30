@@ -34,7 +34,7 @@ jobs:
         run: npm install
 
       - name: Compilar instalador Windows
-        run: npm run package:win
+        run: npm run build && npx electron-builder --win nsis --x64 --publish never
         env:
           VITE_SUPABASE_URL: https://ylzoartytjekefblrmko.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_CgaD_phf24VcpCi5UBobdA_PjREidDq
@@ -43,6 +43,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AquaGest-Windows-Installer
-          path: release/*.exe
+          path: release/AquaGest-Setup-*.exe
           if-no-files-found: error
           retention-days: 30
