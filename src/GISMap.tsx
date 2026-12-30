@@ -26,7 +26,7 @@ export default function GISMap({org}:{org:Org}){
   const assets=(a.data||[]).map(x=>({id:x.id,name:x.name||'Activo sem nome',kind:x.asset_type||'asset',lat:Number(x.latitude),lng:Number(x.longitude)})).filter(x=>validPoint(x.lat,x.lng));
   setCustomers(cs);setPoints([...cs.map(x=>({id:x.id,name:x.name,kind:'customer',lat:x.lat,lng:x.lng})),...assets]);setLoading(false);
  };
- useEffect(()=>{let active=true;void (async()=>{await load()})();return()=>{active=false}},[org.id]);
+ useEffect(()=>{void load()},[org.id]);
  useEffect(()=>{
   if(!node.current||mapRef.current)return;
   const map=new maplibregl.Map({container:node.current,style:'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',center:[35.5,-18.5],zoom:5});
