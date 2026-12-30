@@ -22,7 +22,7 @@ Esta branch acrescenta módulos ao AquaGest existente, mantendo os registos ante
 - Documentos: armazenamento privado, links assinados de curta duração e metadados por organização.
 - Auditoria: registo de eventos comerciais, financeiros, técnicos e administrativos.
 - Preferências: moeda, idioma, fuso horário e preferências de notificação por utilizador.
-- Manutenção avançada: atribuição de técnicos, custos, relatório de resolução e consumo de materiais de inventário em transacção.
+- Manutenção avançada: atribuição de técnicos, custos, relatório de resolução e consumo de materiais de inventário em transacção. O custo real é composto por materiais consumidos e custos adicionais com histórico auditável.
 - Interrupções: planeamento e registo de interrupções, activos/zonas, impacto e reposição prevista.
 - Portal do consumidor: após associação segura de uma conta autenticada a um consumidor, permite consultar facturas, pagamentos, leituras, contratos, planos e submeter pedidos.
 - Multi-organização: utilizadores com várias associações podem mudar de organização no menu lateral.
@@ -46,6 +46,13 @@ Executar pela ordem, sem apagar tabelas existentes:
 13. `202612300028_aquagest_approval_session_rpc_only_writes.sql`
 14. `202612300029_aquagest_final_foreign_key_indexes.sql`
 15. `202612300030_aquagest_merge_portal_rls_policies.sql`
+16. `202612300032_aquagest_organization_profile_registration.sql`
+17. `202612300033_aquagest_private_organization_profile_rpcs.sql`
+18. `202612300034_aquagest_security_audit_hardening.sql`
+19. `202612300035_aquagest_session_metadata_allowlist.sql`
+20. `202612300036_aquagest_inventory_movement_hardening.sql`
+21. `202612300037_aquagest_maintenance_consumption_hardening.sql`
+22. `202612300038_aquagest_maintenance_cost_ledger.sql`
 
 As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. As funções privilegiadas ficam no schema interno `private`; as funções RPC públicas são invocadoras `SECURITY INVOKER`, e os papéis `anon` não têm permissão de execução. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
 
