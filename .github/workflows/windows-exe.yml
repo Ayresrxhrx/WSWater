@@ -47,6 +47,9 @@ jobs:
             git push origin $tag
           }
 
+      - name: Verificar sintaxe do processo Electron
+        run: npm run check:electron
+
       - name: Compilar instalador Windows
         run: npm run build && npx electron-builder --win nsis --x64 --publish always
         env:
