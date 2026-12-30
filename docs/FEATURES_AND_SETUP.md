@@ -12,6 +12,9 @@ Esta branch acrescenta módulos ao AquaGest existente, mantendo os registos ante
 - Relatórios: facturas, pagamentos, leituras, clientes, reclamações, manutenção e antiguidade de dívida; exportação CSV.
 - Rede GIS: zonas de abastecimento e pressão com geometria GeoJSON, ligação a activos/ramais e exportação GeoJSON.
 - Campo offline: fila local de leituras com GPS opcional e sincronização posterior.
+- Campanhas de leitura: distribuição de contadores activos por leitor e zona, controlo de conclusão automático e relatório de produtividade dos últimos 30 dias.
+- Transferência de contadores: reassociação do contador e ligação a um novo consumidor, com evento técnico e auditoria numa única operação.
+- Manutenção preventiva: periodicidade por activo, técnico, prioridade e custo estimado; geração das ordens de trabalho vencidas.
 - Validação de leituras: aprovação/rejeição no servidor. A rejeição anula a factura ainda não paga; não permite rejeitar quando já existem pagamentos confirmados.
 - Documentos: armazenamento privado, links assinados de curta duração e metadados por organização.
 - Auditoria: registo de eventos comerciais, financeiros, técnicos e administrativos.
@@ -32,6 +35,8 @@ Executar pela ordem, sem apagar tabelas existentes:
 5. `202612300020_aquagest_legacy_rpc_privilege_hardening.sql`
 6. `202612300021_aquagest_foreign_key_indexes.sql`
 7. `202612300022_aquagest_rls_portal_performance.sql`
+8. `202612300023_aquagest_reading_campaigns_meter_transfer_preventive.sql`
+9. `202612300024_aquagest_reading_campaign_assignment_index.sql`
 
 As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. As funções privilegiadas ficam no schema interno `private`; as funções RPC públicas são invocadoras `SECURITY INVOKER`, e os papéis `anon` não têm permissão de execução. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
 
@@ -49,6 +54,8 @@ As migrações criam tabelas com RLS, políticas por organização, funções RP
 - As leituras sincronizadas são processadas pelo RPC do servidor; a fila offline local não deve ser apagada antes da sincronização.
 - O ciclo de facturação agrupa facturas existentes: o processo de leitura é que calcula consumo e emite a factura.
 - A análise de anomalias é uma sinalização estatística para revisão humana, não substitui verificação do contador.
+- Campanhas de leitura atribuem os contadores activos existentes no momento da criação; novos contadores precisam de nova campanha.
+- A criação de ordens preventivas está disponível manualmente; a execução periódica automática requer Supabase Cron.
 - GeoJSON pode ser criado/importado por ferramentas GIS externas e depois colado no módulo de zonas.
 
 ## Build e distribuição
