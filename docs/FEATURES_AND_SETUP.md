@@ -28,14 +28,17 @@ Executar pela ordem, sem apagar tabelas existentes:
 1. `202612300016_aquagest_commercial_billing_portal.sql`
 2. `202612300017_aquagest_maintenance_parts.sql`
 3. `202612300018_aquagest_payment_plans_reading_review.sql`
+4. `202612300019_aquagest_rpc_privilege_hardening.sql`
+5. `202612300020_aquagest_legacy_rpc_privilege_hardening.sql`
 
-As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
+As migrações criam tabelas com RLS, políticas por organização, funções RPC e o bucket privado `aquagest-documents`. As funções privilegiadas ficam no schema interno `private`; as funções RPC públicas são invocadoras `SECURITY INVOKER`, e os papéis `anon` não têm permissão de execução. Confirmar a aplicação na tabela de migrações e executar os Security/Performance Advisors.
 
 ## Configuração externa obrigatória
 
 - SMS: configurar os segredos do fornecedor usados por `dispatch-sms-queue`.
 - Convites e email: configurar SMTP/serviço de email usado por `invite-member`.
 - Pagamentos M-Pesa, e-Mola, mKesh e cartões: a interface permite registar pagamentos e referências; não existe gateway live sem contrato, credenciais, callbacks e testes de liquidação do fornecedor.
+- Auth: activar a protecção contra palavras-passe comprometidas em Authentication → Settings → Password Security.
 - Backups automáticos e recuperação integral: configurar a retenção/PITR e backups do projecto Supabase, e testar uma restauração num projecto separado. A exportação CSV/GeoJSON/JSON da aplicação não substitui um backup integral.
 - Alertas automáticos recorrentes: dependem de agendamento/cron e credenciais do canal. Os módulos registam os dados e estados, mas não simulam envio de SMS/email.
 
