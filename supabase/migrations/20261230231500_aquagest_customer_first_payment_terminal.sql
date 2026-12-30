@@ -110,7 +110,7 @@ begin
    or v_receipt.payment_method<>p_payment_method
    or v_receipt.scope_invoice_id is distinct from p_scope_invoice_id
    or v_receipt.reference is distinct from v_reference
-   or v_receipt.cash_received is distinct from case when p_payment_method='cash' then round(p_cash_received,2) else null end then
+   or v_receipt.cash_received is distinct from (case when p_payment_method='cash' then round(p_cash_received,2) else null end) then
    raise exception 'Este identificador de operação já foi utilizado com dados diferentes.';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object(
