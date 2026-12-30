@@ -64,13 +64,13 @@ export function AquaQualityWorkspace({org,role}:{org:Org;role:string}){
   <PageHead eyebrow="CONTROLO SANITÁRIO" title="Qualidade da água" description="Definição de limites por organização, recolha de amostras e avaliação rastreável dos parâmetros medidos." icon={Droplets} action={<button className="secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button>}/>
   <ErrorBox value={error}/><Notice value={notice}/>
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Limites operacionais</b><small>Não são impostos valores legais pré-definidos. Introduz os limites aprovados pelo laboratório ou autoridade competente.</small></div><ShieldCheck/></div>
-   <form className="formgrid" onSubmit={saveLimits}>
+   <form className="formgrid aqua-platform-form" onSubmit={saveLimits}>
     {([['ph_min','pH mínimo'],['ph_max','pH máximo'],['turbidity_max_ntu','Turbidez máxima (NTU)'],['chlorine_min','Cloro residual mínimo'],['chlorine_max','Cloro residual máximo'],['temperature_min_c','Temperatura mínima (°C)'],['temperature_max_c','Temperatura máxima (°C)']] as const).map(([key,label])=><label key={key}>{label}<input type="number" step="0.001" value={limits[key]??''} onChange={e=>L((v:any)=>({...v,[key]:e.target.value}))} disabled={!canEdit}/></label>)}
-    {canEdit&&<div className="form-actions"><button className="primary" disabled={busy}>Guardar limites de qualidade</button></div>}
+    {canEdit&&<div className="exp-form-actions"><button className="primary" disabled={busy}>Guardar limites de qualidade</button></div>}
    </form>
   </div>
   {canAssess&&<div className="panel exp-panel"><div className="exp-panel-head"><div><b>Registar amostra</b><small>Os parâmetros podem ficar em branco quando não tiverem sido medidos.</small></div><Plus/></div>
-   <form onSubmit={addSample}>
+   <form className="aqua-platform-form" onSubmit={addSample}>
     <div className="formgrid">
      <label>Código da amostra<input required maxLength={80} value={form.sample_code} onChange={e=>F((v:any)=>({...v,sample_code:e.target.value}))} placeholder="Código do laboratório"/></label>
      <label>Data e hora<input required type="datetime-local" value={form.sampled_at} onChange={e=>F((v:any)=>({...v,sampled_at:e.target.value}))}/></label>
@@ -81,7 +81,7 @@ export function AquaQualityWorkspace({org,role}:{org:Org;role:string}){
      <label>Laboratório<input value={form.lab_name} onChange={e=>F((v:any)=>({...v,lab_name:e.target.value}))}/></label>
      <label>Ponto de recolha<input value={form.location_description} onChange={e=>F((v:any)=>({...v,location_description:e.target.value}))}/></label>
     </div>
-    <div className="form-actions"><button className="primary" disabled={busy}>Guardar e avaliar amostra</button></div>
+    <div className="exp-form-actions"><button className="primary" disabled={busy}>Guardar e avaliar amostra</button></div>
    </form>
   </div>}
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Histórico de amostras</b><small>{samples.length} amostra(s), ordenadas da mais recente.</small></div><button className="secondary" onClick={()=>csvDownload('aquagest-qualidade-agua.csv',samples.map(x=>({codigo:x.sample_code,data:x.sampled_at,pH:x.ph,turbidez:x.turbidity_ntu,cloro:x.residual_chlorine,temperatura:x.temperature_c,estado:x.status,ponto:x.location_description})))}><Download size={15}/> CSV</button></div>
@@ -109,12 +109,12 @@ export function AquaSlaWorkspace({org,role}:{org:Org;role:string}){
   <PageHead eyebrow="ATENDIMENTO E NÍVEIS DE SERVIÇO" title="SLA & Atendimento" description="Define prazos de resposta e resolução por categoria e prioridade. Os novos casos recebem automaticamente a data limite." icon={Clock3} action={<button className="secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button>}/>
   <ErrorBox value={error}/><Notice value={notice}/>
   {canEdit&&<div className="panel exp-panel"><div className="exp-panel-head"><div><b>Nova política de SLA</b><small>Os prazos são definidos em minutos e aplicados aos novos casos.</small></div><Plus/></div>
-   <form onSubmit={save}><div className="formgrid">
+   <form className="aqua-platform-form" onSubmit={save}><div className="formgrid">
     <label>Categoria<select value={form.category} onChange={e=>F((v:any)=>({...v,category:e.target.value}))}>{['billing','water_quality','supply','meter','connection','complaint','other'].map(x=><option key={x} value={x}>{x.replaceAll('_',' ')}</option>)}</select></label>
     <label>Prioridade<select value={form.priority} onChange={e=>F((v:any)=>({...v,priority:e.target.value}))}>{['low','normal','high','urgent'].map(x=><option key={x}>{x}</option>)}</select></label>
     <label>Primeira resposta (minutos)<input required type="number" min="1" max="525600" value={form.first_response_minutes} onChange={e=>F((v:any)=>({...v,first_response_minutes:e.target.value}))}/></label>
     <label>Resolução (minutos)<input required type="number" min="1" max="525600" value={form.resolution_minutes} onChange={e=>F((v:any)=>({...v,resolution_minutes:e.target.value}))}/></label>
-   </div><div className="form-actions"><button className="primary" disabled={busy}>Guardar política</button></div></form>
+   </div><div className="exp-form-actions"><button className="primary" disabled={busy}>Guardar política</button></div></form>
   </div>}
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Políticas configuradas</b><small>{policies.length} política(s)</small></div><ShieldCheck/></div>
    {loading?<Empty>A carregar políticas…</Empty>:policies.length?<div className="tablewrap"><table><thead><tr><th>Categoria</th><th>Prioridade</th><th>1.ª resposta</th><th>Resolução</th><th>Estado</th><th></th></tr></thead><tbody>{policies.map(p=><tr key={p.id}><td>{p.category}</td><td>{p.priority}</td><td>{p.first_response_minutes} min</td><td>{p.resolution_minutes} min</td><td>{p.is_active?'Activa':'Pausada'}</td><td>{canEdit&&<button className="secondary" onClick={()=>void toggle(p)}>{p.is_active?'Pausar':'Activar'}</button>}</td></tr>)}</tbody></table></div>:<Empty>Ainda não existem políticas. Cria uma para iniciar a gestão de SLA.</Empty>}
@@ -151,20 +151,20 @@ export function AquaReportsAutomationWorkspace({org,role}:{org:Org;role:string})
   <PageHead eyebrow="AUTOMAÇÃO E DISTRIBUIÇÃO" title="Relatórios programados" description="Configura relatórios recorrentes e regras de automação com fila auditável de execuções." icon={CalendarClock} action={<><button className="secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button><button className="secondary" onClick={()=>csvDownload('aquagest-agendamentos.csv',reports)}><Download size={15}/> Exportar agenda</button></>}/>
   <ErrorBox value={error}/><Notice value={notice}/>
   {canEdit&&<div className="panel exp-panel"><div className="exp-panel-head"><div><b>Novo relatório programado</b><small>Escolhe o conjunto de dados, a frequência e o destinatário. A fila será processada por um worker.</small></div><Plus/></div>
-   <form onSubmit={addReport}><div className="formgrid">
+   <form className="aqua-platform-form" onSubmit={addReport}><div className="formgrid">
     <label>Nome<input required maxLength={120} value={f.name} onChange={e=>F((v:any)=>({...v,name:e.target.value}))}/></label>
     <label>Relatório<select value={f.report_key} onChange={e=>F((v:any)=>({...v,report_key:e.target.value}))}>{[['billing','Facturação'],['payments','Pagamentos'],['customers','Consumidores'],['readings','Leituras'],['water_balance','Balanço hídrico'],['maintenance','Manutenção'],['quality','Qualidade da água'],['inventory','Inventário'],['service_desk','Atendimento'],['fleet','Frota']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>Frequência<select value={f.frequency} onChange={e=>F((v:any)=>({...v,frequency:e.target.value}))}><option value="daily">Diário</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option></select></label>
     <label>Primeira execução<input required type="datetime-local" value={f.next_run_at} onChange={e=>F((v:any)=>({...v,next_run_at:e.target.value}))}/></label>
     <label>Email de destino<input type="email" value={f.recipient_email} onChange={e=>F((v:any)=>({...v,recipient_email:e.target.value}))}/></label>
-   </div><div className="form-actions"><button className="primary" disabled={busy}>Guardar agendamento</button></div></form>
+   </div><div className="exp-form-actions"><button className="primary" disabled={busy}>Guardar agendamento</button></div></form>
   </div>}
   {canEdit&&<div className="panel exp-panel"><div className="exp-panel-head"><div><b>Nova regra de automação</b><small>As regras são criadas desactivadas para evitar acções acidentais.</small></div><Activity/></div>
-   <form onSubmit={addRule}><div className="formgrid">
+   <form className="aqua-platform-form" onSubmit={addRule}><div className="formgrid">
     <label>Nome<input required value={rule.name} onChange={e=>Q((v:any)=>({...v,name:e.target.value}))}/></label>
     <label>Evento<select value={rule.trigger_key} onChange={e=>Q((v:any)=>({...v,trigger_key:e.target.value}))}>{[['quality_non_compliant','Qualidade fora dos limites'],['case_overdue','Caso de atendimento atrasado'],['work_order_overdue','Ordem de trabalho atrasada'],['invoice_overdue','Factura em atraso'],['reservoir_low','Nível de reservatório baixo'],['stock_below_minimum','Stock abaixo do mínimo'],['vehicle_service_due','Revisão de viatura próxima']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>Acção<select value={rule.action_key} onChange={e=>Q((v:any)=>({...v,action_key:e.target.value}))}>{[['create_in_app_alert','Criar alerta na aplicação'],['queue_email','Colocar email na fila'],['queue_sms','Colocar SMS na fila'],['create_work_order','Criar ordem de trabalho']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-   </div><div className="form-actions"><button className="primary" disabled={busy}>Criar regra</button></div></form>
+   </div><div className="exp-form-actions"><button className="primary" disabled={busy}>Criar regra</button></div></form>
   </div>}
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Agendamentos</b><small>{reports.length} relatório(s) programado(s)</small></div><button className="primary" onClick={queueDue} disabled={busy||!canEdit}>Processar vencidos</button></div>
    {loading?<Empty>A carregar agendamentos…</Empty>:reports.length?<div className="tablewrap"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Frequência</th><th>Próxima execução</th><th>Estado</th></tr></thead><tbody>{reports.map(x=><tr key={x.id}><td>{x.name}</td><td>{x.report_key}</td><td>{x.frequency}</td><td>{dateTime(x.next_run_at)}</td><td>{x.is_active?'Activo':'Pausado'}</td></tr>)}</tbody></table></div>:<Empty>Sem relatórios programados.</Empty>}
@@ -202,7 +202,7 @@ export function AquaFleetMaintenanceWorkspace({org,role}:{org:Org;role:string}){
   <ErrorBox value={error}/><Notice value={notice}/>
   <div className="exp-kpis"><div className="metric"><span>Viaturas registadas</span><b>{vehicles.length}</b></div><div className="metric"><span>Serviços registados</span><b>{records.length}</b></div><div className="metric"><span>Revisões até 30 dias</span><b>{due.length}</b></div><div className="metric"><span>Despesa registada</span><b>{money(records.reduce((sum,x)=>sum+Number(x.cost||0),0))}</b></div></div>
   {canEdit&&<div className="panel exp-panel"><div className="exp-panel-head"><div><b>Registar manutenção</b><small>O odómetro e a próxima revisão actualizam a ficha da viatura.</small></div><Plus/></div>
-   <form onSubmit={save}><div className="formgrid">
+   <form className="aqua-platform-form" onSubmit={save}><div className="formgrid">
     <label>Viatura<select required value={f.vehicle_id} onChange={e=>F((v:any)=>({...v,vehicle_id:e.target.value}))}><option value="">Seleccionar viatura…</option>{vehicles.map(x=><option key={x.id} value={x.id}>{x.registration_number} · {x.vehicle_code}</option>)}</select></label>
     <label>Tipo de serviço<select value={f.service_type} onChange={e=>F((v:any)=>({...v,service_type:e.target.value}))}>{[['preventive','Preventiva'],['repair','Reparação'],['inspection','Inspecção'],['tyres','Pneus'],['oil','Óleo'],['other','Outro']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     <label>Descrição<input required value={f.description} onChange={e=>F((v:any)=>({...v,description:e.target.value}))}/></label>
@@ -211,7 +211,7 @@ export function AquaFleetMaintenanceWorkspace({org,role}:{org:Org;role:string}){
     <label>Próxima revisão<input type="date" min={f.service_date} value={f.next_service_date} onChange={e=>F((v:any)=>({...v,next_service_date:e.target.value}))}/></label>
     <label>Custo (MT)<input type="number" min="0" step="0.01" value={f.cost} onChange={e=>F((v:any)=>({...v,cost:e.target.value}))}/></label>
     <label>Notas<input value={f.notes} onChange={e=>F((v:any)=>({...v,notes:e.target.value}))}/></label>
-   </div><div className="form-actions"><button className="primary" disabled={busy||!vehicles.length}>Guardar manutenção</button></div>{!vehicles.length&&<p className="form-hint">Regista primeiro uma viatura no módulo Frota & Campo.</p>}</form>
+   </div><div className="exp-form-actions"><button className="primary" disabled={busy||!vehicles.length}>Guardar manutenção</button></div>{!vehicles.length&&<p className="form-hint">Regista primeiro uma viatura no módulo Frota & Campo.</p>}</form>
   </div>}
   <div className="panel exp-panel"><div className="exp-panel-head"><div><b>Próximas revisões</b><small>Viaturas com manutenção prevista nos próximos 30 dias ou em atraso.</small></div><AlertTriangle/></div>
    {due.length?<div className="tablewrap"><table><thead><tr><th>Matrícula</th><th>Viatura</th><th>Odómetro</th><th>Próxima revisão</th><th>Estado</th></tr></thead><tbody>{due.map(x=><tr key={x.id}><td>{x.registration_number}</td><td>{x.make} {x.model}</td><td>{Number(x.odometer_km||0).toLocaleString('pt-MZ')} km</td><td>{dateOnly(x.next_service_date)}</td><td><span className={'exp-pill '+(new Date(x.next_service_date+'T23:59:59').getTime()<Date.now()?'warn':'')}>{new Date(x.next_service_date+'T23:59:59').getTime()<Date.now()?'Em atraso':'Próxima'}</span></td></tr>)}</tbody></table></div>:<Empty>Não existem revisões previstas para os próximos 30 dias.</Empty>}
