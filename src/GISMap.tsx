@@ -21,7 +21,7 @@ export default function GISMap({org}:{org:Org}){
   const [c,a,z,n,s]=await Promise.all([
    supabase!.from('customers').select('id,full_name,customer_code,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null),
    supabase!.from('assets').select('id,name,asset_type,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null),
-   supabase!.from('supply_zones').select('id,name,zone_code,geometry,status').eq('org_id',org.id).eq('status','active'),
+   supabase!.from('supply_zones').select('id,name,zone_code,geometry,status').eq('org_id',org.id),
    supabase!.from('network_nodes').select('id,name,node_code,node_type,latitude,longitude,status').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null),
    supabase!.from('network_segments').select('id,name,segment_code,segment_type,geometry,status').eq('org_id',org.id).not('geometry','is',null)
   ]);
