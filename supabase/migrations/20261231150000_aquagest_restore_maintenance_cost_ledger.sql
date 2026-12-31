@@ -32,7 +32,7 @@ begin
  if v_order.status in ('completed','cancelled') then raise exception 'Não é possível registar custos numa ordem concluída ou cancelada.'; end if;
  if not private.has_org_role(v_order.org_id,array['owner','admin','manager','technician']) then raise exception 'Sem permissão para registar custos.'; end if;
  insert into public.maintenance_cost_entries(org_id,work_order_id,description,amount,created_by)
- values(v_order.org_id,v_order.id,v_description,round(p_amount,2)) returning id into v_id;
+ values(v_order.org_id,v_order.id,v_description,round(p_amount,2),auth.uid()) returning id into v_id;
  update public.work_orders set actual_cost=coalesce(actual_cost,0)+round(p_amount,2) where id=v_order.id;
  insert into public.audit_log(org_id,actor_id,action,entity_table,entity_id,details)
  values(v_order.org_id,auth.uid(),'maintenance.cost_recorded','maintenance_cost_entries',v_id,
