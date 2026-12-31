@@ -6,25 +6,27 @@ import {supabase} from './lib/supabase';
 type Org={id:string};
 type Point={id:string;name:string;kind:string;lat:number;lng:number};
 type CustomerPoint={id:string;name:string;code:string;lat:number;lng:number};
+type ZoneFeature={id:string;name:string;code:string;geometry:any};
 type RouteResult={distance:number;duration:number;geometry:{coordinates:number[][]}};
 const safe=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const validPoint=(lat:number,lng:number)=>Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180;
 
 export default function GISMap({org}:{org:Org}){
  const node=useRef<HTMLDivElement>(null),mapRef=useRef<maplibregl.Map|null>(null);
- const [points,setPoints]=useState<Point[]>([]),[customers,setCustomers]=useState<CustomerPoint[]>([]);
- const [layers,setLayers]=useState({customers:true,assets:true}),[loading,setLoading]=useState(true),[dataError,setDataError]=useState('');
+ const [points,setPoints]=useState<Point[]>([]),[customers,setCustomers]=useState<CustomerPoint[]>([]),[zones,setZones]=useState<ZoneFeature[]>([]);
+ const [layers,setLayers]=useState({customers:true,assets:true,zones:true}),[loading,setLoading]=useState(true),[dataError,setDataError]=useState('');
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[route,setRoute]=useState<{distance:number;duration:number}|null>(null),[routeBusy,setRouteBusy]=useState(false),[routeError,setRouteError]=useState('');
  const load=async()=>{
   setLoading(true);setDataError('');
-  const [c,a]=await Promise.all([
+  const [c,a,z]=await Promise.all([
    supabase!.from('customers').select('id,full_name,customer_code,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null),
-   supabase!.from('assets').select('id,name,asset_type,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null)
+   supabase!.from('assets').select('id,name,asset_type,latitude,longitude').eq('org_id',org.id).not('latitude','is',null).not('longitude','is',null),
+   supabase!.from('supply_zones').select('id,name,zone_code,geometry,status').eq('org_id',org.id).eq('status','active')
   ]);
-  if(c.error||a.error){setDataError(c.error?.message||a.error?.message||'Não foi possível carregar os pontos GIS.');setLoading(false);return}
+  if(c.error||a.error||z.error){setDataError(c.error?.message||a.error?.message||z.error?.message||'Não foi possível carregar os elementos GIS.');setLoading(false);return}
   const cs=(c.data||[]).map(x=>({id:x.id,name:x.full_name||'Cliente sem nome',code:x.customer_code||'',lat:Number(x.latitude),lng:Number(x.longitude)})).filter(x=>validPoint(x.lat,x.lng));
   const assets=(a.data||[]).map(x=>({id:x.id,name:x.name||'Activo sem nome',kind:x.asset_type||'asset',lat:Number(x.latitude),lng:Number(x.longitude)})).filter(x=>validPoint(x.lat,x.lng));
-  setCustomers(cs);setPoints([...cs.map(x=>({id:x.id,name:x.name,kind:'customer',lat:x.lat,lng:x.lng})),...assets]);setLoading(false);
+  const zs=(z.data||[]).map(x=>({id:x.id,name:x.name||'Zona sem nome',code:x.zone_code||'',geometry:x.geometry})).filter(x=>x.geometry&&['Feature','FeatureCollection','Polygon','MultiPolygon'].includes(x.geometry.type));setCustomers(cs);setZones(zs);setPoints([...cs.map(x=>({id:x.id,name:x.name,kind:'customer',lat:x.lat,lng:x.lng})),...assets]);setLoading(false);
  };
  useEffect(()=>{void load()},[org.id]);
  useEffect(()=>{
@@ -41,11 +43,13 @@ export default function GISMap({org}:{org:Org}){
    map.getContainer().querySelectorAll('.maplibregl-marker').forEach(marker=>marker.remove());
    const visible=points.filter(p=>p.kind==='customer'?layers.customers:layers.assets);
    visible.forEach(p=>{const color=p.kind==='customer'?'#1595ae':'#d18a3d';new maplibregl.Marker({color}).setLngLat([p.lng,p.lat]).setPopup(new maplibregl.Popup({offset:24}).setHTML('<strong>'+safe(p.name)+'</strong><br/><small>'+safe(p.kind)+'</small>')).addTo(map)});
-   if(visible.length){const bounds=new maplibregl.LngLatBounds();visible.forEach(p=>bounds.extend([p.lng,p.lat]));map.fitBounds(bounds,{padding:70,maxZoom:14,duration:500})}
+   const zoneFeatures:any[]=[];if(layers.zones)zones.forEach(z=>{const g=z.geometry?.type==='FeatureCollection'?z.geometry:z.geometry?.type==='Feature'?{type:'FeatureCollection',features:[z.geometry]}:{type:'FeatureCollection',features:[{type:'Feature',properties:{name:z.name,code:z.code},geometry:z.geometry}]};if(g.features)zoneFeatures.push(...g.features.map((f:any)=>({...f,properties:{...(f.properties||{}),name:z.name,code:z.code}})))});
+   const collection={type:'FeatureCollection',features:zoneFeatures};if(map.getSource('supply-zones'))(map.getSource('supply-zones') as maplibregl.GeoJSONSource).setData(collection as any);else{map.addSource('supply-zones',{type:'geojson',data:collection as any});map.addLayer({id:'supply-zones-fill',type:'fill',source:'supply-zones',paint:{'fill-color':'#0c91a5','fill-opacity':.17}});map.addLayer({id:'supply-zones-outline',type:'line',source:'supply-zones',paint:{'line-color':'#087f9b','line-width':2.5}})}
+   if(visible.length||zoneFeatures.length){const bounds=new maplibregl.LngLatBounds();visible.forEach(p=>bounds.extend([p.lng,p.lat]));zoneFeatures.forEach((f:any)=>{const walk=(v:any)=>{if(Array.isArray(v)&&typeof v[0]==='number'&&typeof v[1]==='number')bounds.extend([v[0],v[1]]);else if(Array.isArray(v))v.forEach(walk)};walk(f.geometry?.coordinates)});if(bounds.isValid())map.fitBounds(bounds,{padding:70,maxZoom:14,duration:500})}
   };
   if(map.isStyleLoaded())draw();else map.once('load',draw);
   return()=>{map.off('load',draw)};
- },[points,layers]);
+ },[points,layers,zones]);
  useEffect(()=>{
   const map=mapRef.current;if(!map||!from||!to||from===to)return;
   const a=customers.find(x=>x.id===from),b=customers.find(x=>x.id===to);if(!a||!b)return;
@@ -63,7 +67,7 @@ export default function GISMap({org}:{org:Org}){
  },[from,to,customers]);
  const clearRoute=()=>{const map=mapRef.current;if(map?.getLayer('customer-route-line'))map.removeLayer('customer-route-line');if(map?.getSource('customer-route'))map.removeSource('customer-route');setFrom('');setTo('');setRoute(null);setRouteError('')};
  return <><div className="heading"><div><small>SISTEMA DE INFORMAÇÃO GEOGRÁFICA</small><h1>Mapa da rede</h1><p>Clientes, infraestruturas e planeamento de trajectos rodoviários.</p></div><div className="map-count"><Map size={16}/>{points.length} pontos válidos</div></div>
- <div className="gis-controls"><button className={layers.customers?'layer-on':''} onClick={()=>setLayers(v=>({...v,customers:!v.customers}))}><i className="dot customer-dot"/> Clientes ({customers.length})</button><button className={layers.assets?'layer-on':''} onClick={()=>setLayers(v=>({...v,assets:!v.assets}))}><i className="dot asset-dot"/> Infraestruturas ({points.length-customers.length})</button><span>{loading?'A carregar dados…':dataError?'Falha no carregamento':'Dados sincronizados'}</span><button className="locate" onClick={()=>mapRef.current?.flyTo({center:[35.5,-18.5],zoom:6})}><LocateFixed size={15}/> Visão geral</button><button onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
+ <div className="gis-controls"><button className={layers.customers?'layer-on':''} onClick={()=>setLayers(v=>({...v,customers:!v.customers}))}><i className="dot customer-dot"/> Clientes ({customers.length})</button><button className={layers.assets?'layer-on':''} onClick={()=>setLayers(v=>({...v,assets:!v.assets}))}><i className="dot asset-dot"/> Infraestruturas ({points.length-customers.length})</button><button className={layers.zones?'layer-on':''} onClick={()=>setLayers(v=>({...v,zones:!v.zones}))}><i className="dot zone-dot"/> Zonas ({zones.length})</button><span>{loading?'A carregar dados…':dataError?'Falha no carregamento':'Dados sincronizados'}</span><button className="locate" onClick={()=>mapRef.current?.flyTo({center:[35.5,-18.5],zoom:6})}><LocateFixed size={15}/> Visão geral</button><button onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
  {dataError&&<div className="error" role="alert">{dataError}</div>}
  <div className="route-planner"><div className="route-planner-title"><Route size={18}/><div><b>Planeador de trajecto</b><small>Calcula o percurso rodoviário entre dois clientes georreferenciados.</small></div></div><div className="route-fields"><label>Origem<select value={from} onChange={e=>setFrom(e.target.value)}><option value="">Seleccionar cliente de origem</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label><Navigation size={16}/><label>Destino<select value={to} onChange={e=>setTo(e.target.value)}><option value="">Seleccionar cliente de destino</option>{customers.filter(c=>c.id!==from).map(c=><option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label><button className="secondary" onClick={clearRoute}>Limpar</button></div>{routeBusy&&<small className="route-info">A calcular percurso rodoviário…</small>}{route&&<div className="route-result"><b>{(route.distance/1000).toFixed(2)} km</b><span>Distância estimada</span><b>{Math.round(route.duration/60)} min</b><span>Tempo estimado</span></div>}{routeError&&<div className="error" role="alert">{routeError}</div>}</div>
  <div className="gis-canvas" ref={node}/><p className="map-foot"><Layers size={14}/> Mapa base CARTO / OpenStreetMap. O trajecto é estimado pelo serviço OSRM e pode variar com trânsito, obras e condições locais.</p></>;
