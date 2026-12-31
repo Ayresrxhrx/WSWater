@@ -193,3 +193,15 @@ table th { position: sticky; top: 0; z-index: 1; }
  .payment-invoice-option>strong{font-size:10px}
  .payment-result-arrow{font-size:8px}
 }
+
+
+/* Human-readable audit trail */
+.audit-actor{display:flex;flex-direction:column;gap:3px;min-width:150px}
+.audit-actor b{font-size:12px;color:var(--text,#18252d);font-weight:650}
+.audit-actor small{font-size:11px;color:var(--muted,#71818a);overflow-wrap:anywhere}
+.audit-detail{display:flex;flex-direction:column;gap:5px;min-width:230px;max-width:420px;white-space:normal}
+.audit-detail>b{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text,#18252d)}
+.audit-detail>span{font-size:11px;color:var(--muted,#71818a);line-height:1.45;overflow-wrap:anywhere}
+.audit-detail details{margin-top:2px}
+.audit-detail summary{cursor:pointer;color:#287b88;font-size:11px;font-weight:650}
+.audit-detail pre{max-width:380px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px;border-radius:8px;background:rgba(110,130,140,.09);font-size:10px;line-height:1.5}
