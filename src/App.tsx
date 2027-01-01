@@ -114,6 +114,7 @@ function Payments({org}:{org:Org}) {
  const [invoiceLoading,IL]=useState(false);
  const [scopeInvoiceId,SI]=useState('all');
  const [form,F]=useState({amount:'',cash_received:'',payment_method:'cash',reference:'',request_id:''});
+ const [paperWidth,PW]=useState('a4');const [company,CO]=useState<any>({});
 
  const methods:[string,string][]=[
   ['cash','Dinheiro'],['mpesa','M-Pesa'],['emola','e-Mola'],['mkesh','mKesh'],
@@ -133,8 +134,8 @@ function Payments({org}:{org:Org}) {
   if(!supabase)return;
   L(true);E('');
   const [legacy,receipts,debt]=await Promise.all([
-   supabase.from('payments').select('id,receipt_id,paid_at,amount,payment_method,reference,status,customers(full_name,customer_code),invoices(invoice_number)').eq('org_id',org.id).is('receipt_id',null).order('paid_at',{ascending:false}).limit(500),
-   supabase.from('payment_receipts').select('id,receipt_number,total_amount,payment_method,reference,cash_received,change_due,created_at,customers(full_name,customer_code),payments(amount,invoice_id,invoices(invoice_number))').eq('org_id',org.id).order('created_at',{ascending:false}).limit(500),
+   supabase.from('payments').select('id,receipt_id,paid_at,amount,payment_method,reference,status,customers(full_name,customer_code,phone,address,locality,tax_number),invoices(invoice_number,consumption_m3)').eq('org_id',org.id).is('receipt_id',null).order('paid_at',{ascending:false}).limit(500),
+   supabase.from('payment_receipts').select('id,receipt_number,total_amount,payment_method,reference,cash_received,change_due,created_at,customers(full_name,customer_code,phone,address,locality,tax_number),payments(amount,invoice_id,invoices(invoice_number,consumption_m3,issue_date,due_date))').eq('org_id',org.id).order('created_at',{ascending:false}).limit(500),
    supabase.from('invoices').select('id').eq('org_id',org.id).gt('balance_due',0).in('status',['issued','partially_paid','overdue'])
   ]);
   const failure=legacy.error||receipts.error||debt.error;
@@ -144,11 +145,12 @@ function Payments({org}:{org:Org}) {
    amount:r.total_amount,payment_method:r.payment_method,reference:r.reference,
    status:'confirmed',cash_received:r.cash_received,change_due:r.change_due,
    customers:r.customers,invoices:(r.payments||[]).map((p:any)=>p.invoices).filter(Boolean),
-   allocations:(r.payments||[]).map((p:any)=>({invoice_number:p.invoices?.invoice_number,amount:p.amount})),
+   allocations:(r.payments||[]).map((p:any)=>({invoice_number:p.invoices?.invoice_number,consumption_m3:p.invoices?.consumption_m3,issue_date:p.invoices?.issue_date,due_date:p.invoices?.due_date,amount:p.amount})),
    is_receipt:true
   }));
   R([...receiptRows,...(legacy.data||[])].sort((a:any,b:any)=>new Date(b.paid_at).getTime()-new Date(a.paid_at).getTime()));
   IC(debt.data?.length||0);
+  const {data:organisation}=await supabase.from('organizations').select('name,profile').eq('id',org.id).maybeSingle();if(organisation){CO({name:organisation.name,...(organisation.profile||{})});PW(organisation.profile?.receipt_paper_width||'a4')}
   L(false);
  },[org.id]);
 
@@ -335,10 +337,10 @@ function Payments({org}:{org:Org}) {
   </>}
   {error&&<div className="aqua-error">{error}</div>}
  </form></Modal>}
- {receipt&&<Modal title="Recibo de pagamento" close={()=>S(null)}><div className="invoice-print">
-  <div className="invoice-brand"><div className="logo"><Droplets/></div><div><h2>AquaGest</h2><small>Comprovativo de recebimento</small></div></div>
+ {receipt&&<Modal title="Recibo de pagamento" close={()=>S(null)}><div className={"invoice-print paper-"+paperWidth}>
+  <div className="invoice-brand"><div className="logo"><Droplets/></div><div><h2>{company.legal_name||company.name||"AquaGest"}</h2><small>Comprovativo de recebimento</small><small>{company.nuit?"NUIT: "+company.nuit+" · ":""}{company.phone||""} {company.email?"· "+company.email:""}</small><small>{company.address||""} {company.district?"· "+company.district:""} {company.province?"· "+company.province:""}</small></div></div>
   <div className="invoice-meta"><div><small>RECIBO</small><b>{receipt.receipt_number||('REC-'+String(receipt.id||'').slice(0,8).toUpperCase())}</b></div><div><small>DATA</small><b>{new Date(receipt.paid_at||receipt.created_at).toLocaleString('pt-MZ')}</b></div><div><small>ESTADO</small><b>Confirmado</b></div></div>
-  <div className="invoice-customer"><small>RECEBEMOS DE</small><h3>{receipt.customers?.full_name||'Consumidor'}</h3><p>Código: {receipt.customers?.customer_code||'—'}</p></div>
+  <div className="invoice-customer"><small>RECEBEMOS DE</small><h3>{receipt.customers?.full_name||'Consumidor'}</h3><p>Código: {receipt.customers?.customer_code||'—'} · Telefone: {receipt.customers?.phone||'—'}</p><p>Endereço: {receipt.customers?.address||'—'} · Localidade: {receipt.customers?.locality||'—'}</p><p>NUIT: {receipt.customers?.tax_number||'—'}</p></div>
   <div className="payment-receipt-allocation"><b>Facturas liquidadas</b>{(receipt.allocations||[]).length?(receipt.allocations||[]).map((a:any)=><div key={a.payment_id||a.invoice_id}><span>{a.invoice_number||'Factura'}{a.consumption_m3!=null?' · '+Number(a.consumption_m3).toLocaleString('pt-MZ')+' m³':''}</span><b>{fmt(a.amount)}</b></div>):<div><span>{receipt.invoices?.invoice_number||'Pagamento registado'}</span><b>{fmt(receipt.amount||receipt.total_amount)}</b></div>}</div>
   <div className="invoice-total"><div><span>Método</span><b>{paymentLabel(receipt.payment_method)}</b></div><div><span>Referência</span><b>{receipt.reference||'—'}</b></div>{receipt.cash_received!=null&&<div><span>Dinheiro entregue</span><b>{fmt(receipt.cash_received)}</b></div>}{Number(receipt.change_due||0)>0&&<div><span>Troco devolvido</span><b>{fmt(receipt.change_due)}</b></div>}<div className="grand"><span>Total recebido</span><b>{fmt(receipt.total_amount??receipt.amount)}</b></div></div>
   <p className="invoice-note">Recibo gerado pelo AquaGest. Guarde este comprovativo.</p>
