@@ -33,7 +33,7 @@ export default function GISMap({org}:{org:Org}){
  useEffect(()=>{void load()},[org.id]);
  useEffect(()=>{
   if(!node.current||mapRef.current)return;
-  const map=new maplibregl.Map({container:node.current,style:'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',center:[35.5,-18.5],zoom:5});
+  const map=new maplibregl.Map({container:node.current,style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',center:[35.5,-18.5],zoom:5});
   map.addControl(new maplibregl.NavigationControl(),'top-right');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
   map.on('error',event=>{if(event.error)console.warn('AquaGest GIS map error',event.error)});
   mapRef.current=map;
