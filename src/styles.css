@@ -229,3 +229,50 @@ table th { position: sticky; top: 0; z-index: 1; }
 @media(max-width:640px){.zone-map-canvas{height:55vh;min-height:320px}.zone-map-toolbar>*{flex:1 1 100%}.aqua-modal:has(.zone-map-editor){padding:12px}}
 
 .zone-dot{background:#0c91a5}.network-dot{background:#6b58b8}
+
+
+/* Configurable thermal / A4 printing */
+@media print{
+ @page{size:A4;margin:12mm}
+ .invoice-print.paper-a4{width:100%;max-width:190mm;margin:0 auto}
+ .invoice-print.paper-80mm{width:80mm;max-width:80mm;margin:0 auto;font-size:10px}
+ .invoice-print.paper-58mm{width:58mm;max-width:58mm;margin:0 auto;font-size:9px}
+ .invoice-print.paper-80mm .invoice-lines th,.invoice-print.paper-80mm .invoice-lines td,
+ .invoice-print.paper-58mm .invoice-lines th,.invoice-print.paper-58mm .invoice-lines td{padding:4px 2px;font-size:9px}
+ .invoice-print.paper-80mm .invoice-meta,.invoice-print.paper-58mm .invoice-meta{grid-template-columns:1fr}
+ .invoice-print.paper-80mm .invoice-brand,.invoice-print.paper-58mm .invoice-brand{gap:5px}
+ .invoice-print.paper-80mm .invoice-brand h2,.invoice-print.paper-58mm .invoice-brand h2{font-size:15px}
+}
+.inventory-pos{margin-top:18px;padding:16px}
+.inventory-pos-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}
+.inventory-pos-head h2{font:800 16px Manrope;margin:0;color:#244858}
+.inventory-pos-head p{font-size:11px;color:#82939a;margin:5px 0 0}
+.inventory-pos-config{display:flex;gap:7px;flex-wrap:wrap}
+.inventory-pos-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(270px,.8fr);gap:14px;align-items:start}
+.inventory-pos-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.55fr);gap:9px;margin-bottom:12px}
+.inventory-pos-filters label,.inventory-cart label{display:grid;gap:6px;font-size:10px;color:#58717c;font-weight:700}
+.inventory-pos-filters select,.inventory-cart select,.inventory-cart input{min-width:0;width:100%;height:36px;border:1px solid #dce7eb;border-radius:8px;background:#fff;padding:0 9px;color:#294c59;font-size:11px}
+.inventory-product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px}
+.inventory-product-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:145px;padding:12px;border:1px solid #e1eaee;border-radius:10px;background:#fff;text-align:left;color:#294b58}
+.inventory-product-card:disabled{opacity:.5;cursor:not-allowed}
+.inventory-product-card b{font-size:12px}
+.inventory-product-card small{font-size:9px;color:#81929a}
+.inventory-product-card strong{font:800 14px Manrope;color:#13829a}
+.inventory-product-category{font-size:8px;color:#81929a}
+.inventory-add-product{font-size:9px;font-weight:800;color:#16849b;margin-top:auto}
+.inventory-cart{position:sticky;top:12px;border:1px solid #dfe9ed;border-radius:11px;padding:12px;background:#f9fbfc}
+.inventory-cart-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#294b58;margin-bottom:10px}
+.inventory-cart-head span{font-size:9px;color:#81929a}
+.inventory-cart-empty{padding:25px 10px;text-align:center;color:#8a9aa1;font-size:10px}
+.inventory-cart-line{display:grid;grid-template-columns:minmax(0,1fr) 64px auto;gap:7px;align-items:center;border-top:1px solid #e8eef0;padding:9px 0}
+.inventory-cart-line b{display:block;font-size:10px;color:#365563}
+.inventory-cart-line small{display:block;font-size:9px;color:#8a9aa1;margin-top:3px}
+.inventory-cart-line input{height:30px;padding:0 5px}
+.inventory-cart-line strong{font-size:10px;white-space:nowrap}
+.inventory-cart-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #dbe6ea;margin:8px 0 12px;padding-top:12px;color:#56717c;font-size:11px}
+.inventory-cart-total b{font:800 17px Manrope;color:#13829a}
+.inventory-cart form{display:grid;gap:9px}
+.inventory-checkout{width:100%;justify-content:center}
+.inventory-sales-history{margin-top:20px}
+@media(max-width:850px){.inventory-pos-layout{grid-template-columns:1fr}.inventory-cart{position:static}.inventory-pos-head{flex-direction:column}.inventory-pos-config{width:100%}}
+@media(max-width:560px){.inventory-pos{padding:10px}.inventory-pos-filters{grid-template-columns:1fr}.inventory-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inventory-product-card{min-width:0;padding:9px}.inventory-cart-line{grid-template-columns:minmax(0,1fr) 58px}.inventory-cart-line strong{grid-column:1/-1;text-align:right}}
