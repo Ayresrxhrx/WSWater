@@ -359,7 +359,7 @@ function InventoryPOS({org,role}:{org:Org;role:string}){
   supabase!.from('stock_locations').select('id,name,is_default').eq('org_id',org.id).eq('is_active',true).order('name'),
   supabase!.from('inventory_payment_methods').select('id,name,code,requires_reference').eq('org_id',org.id).eq('is_active',true).order('name'),
   supabase!.from('customers').select('id,customer_code,full_name').eq('org_id',org.id).eq('status','active').order('full_name').limit(500),
-  supabase!.from('inventory_sales').select('id,sale_number,total_amount,created_at,status,inventory_payment_methods(name),customers(full_name),inventory_sale_items(description,quantity,unit_price,line_total)').eq('org_id',org.id).order('created_at',{ascending:false}).limit(100),
+  supabase!.from('inventory_sales').select('id,sale_number,total_amount,cash_received,change_due,created_at,status,inventory_payment_methods(name),customers(full_name),inventory_sale_items(description,quantity,unit_price,line_total)').eq('org_id',org.id).order('created_at',{ascending:false}).limit(100),
   supabase!.from('organizations').select('profile').eq('id',org.id).maybeSingle()
  ]);
  const failure=p.error||l.error||m.error||c.error||s.error;if(failure)E(failure.message);
