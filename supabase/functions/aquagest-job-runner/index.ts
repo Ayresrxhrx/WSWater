@@ -107,11 +107,14 @@ Deno.serve(async(req:Request)=>{
    results.push({run_id:run.id,status:"failed",error:message});
   }
  }
+ const debtNotices=await admin.rpc("enqueue_debt_collection_notices",{p_org_id:orgId});
  const automation=await admin.rpc("process_aquagest_automation_runs",{p_org_id:orgId});
  return json({
   enqueued_reports:enqueued.data??0,
   processed_reports:results.length,
   report_results:results,
+  queued_debt_notices:debtNotices.data??0,
+  debt_notice_error:debtNotices.error?.message??null,
   automation:automation.data??null,
   automation_error:automation.error?.message??null
  });
