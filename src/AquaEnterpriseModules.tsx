@@ -141,7 +141,10 @@ function EnterpriseWorkspace({org,role,config}:{org:{id:string;name:string};role
   if(current.table==='purchase_orders'&&!editing)payload.created_by=(await supabase!.auth.getUser()).data.user?.id;
   if(current.table==='work_order_visits'&&!editing){payload.technician_id=(await supabase!.auth.getUser()).data.user?.id;payload.check_in_at=new Date().toISOString();payload.status='in_progress';}
   if(current.table==='communication_outbox'&&!editing){payload.created_by=(await supabase!.auth.getUser()).data.user?.id;payload.status='queued'}
-  if(current.table==='organization_branding'||current.table==='late_fee_policies'){payload.org_id=org.id;payload.updated_by=(await supabase!.auth.getUser()).data.user?.id;payload.updated_at=new Date().toISOString();const {error}=await supabase!.from(current.table).upsert(payload,{onConflict:'org_id'});if(error)throw error}
+  if(current.table==='late_fee_policies'){
+   const {error}=await supabase!.rpc('save_late_fee_policy',{p_org_id:org.id,p_grace_days:Number(payload.grace_days??0),p_fee_type:String(payload.fee_type||'percentage'),p_fee_value:Number(payload.fee_value??0),p_maximum_fee:payload.maximum_fee==null?null:Number(payload.maximum_fee)});
+   if(error)throw error;
+  }else if(current.table==='organization_branding'){payload.org_id=org.id;payload.updated_by=userId;payload.updated_at=new Date().toISOString();const {error}=await supabase!.from(current.table).upsert(payload,{onConflict:'org_id'});if(error)throw error}
   else if(editing){const pk=current.pk||'id';const {error}=await supabase!.from(current.table).update(payload).eq(pk,editing[pk]??org.id).eq('org_id',org.id);if(error)throw error}
   else {payload.org_id=org.id;const {error}=await supabase!.from(current.table).insert(payload);if(error)throw error}
   O(false);N(editing?'Registo actualizado.':'Registo criado.');await load()
