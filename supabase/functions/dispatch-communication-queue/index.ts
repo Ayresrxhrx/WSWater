@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@6.9.16";
 
 type OutboxMessage = {
   id: string;
@@ -19,11 +20,40 @@ const json = (body: unknown, status = 200) =>
 
 const env = (key: string) => Deno.env.get(key)?.trim() ?? "";
 
-async function sendMessage(message: OutboxMessage): Promise<{ ok: boolean; reference?: string; error?: string }> {
+async function sendMessage(client: ReturnType<typeof createClient>, message: OutboxMessage): Promise<{ ok: boolean; reference?: string; error?: string }> {
   const isSms = message.channel === "sms";
-  const endpoint = env(isSms ? "SMS_GATEWAY_URL" : "EMAIL_GATEWAY_URL");
-  const token = env(isSms ? "SMS_GATEWAY_TOKEN" : "EMAIL_GATEWAY_TOKEN");
-  const sender = env(isSms ? "SMS_SENDER_ID" : "MAIL_FROM");
+  if (!isSms) {
+    const { data, error } = await client.rpc("get_smtp_mail_settings_worker", { p_org_id: message.org_id });
+    const settings = Array.isArray(data) ? data[0] : data;
+    if (error || !settings?.smtp_host || !settings?.smtp_username || !settings?.smtp_password || !settings?.sender_email) {
+      return { ok: false, error: error?.message || "SMTP não configurado para esta organização. Abre Configurações > Comunicações e integrações." };
+    }
+    try {
+      const transport = nodemailer.createTransport({
+        host: settings.smtp_host,
+        port: Number(settings.smtp_port),
+        secure: Boolean(settings.smtp_secure),
+        auth: { user: settings.smtp_username, pass: settings.smtp_password },
+        connectionTimeout: 12000,
+        greetingTimeout: 12000,
+        socketTimeout: 20000,
+      });
+      const result = await transport.sendMail({
+        from: { name: settings.sender_name || "AquaGest", address: settings.sender_email },
+        to: message.recipient,
+        subject: message.subject || "Mensagem AquaGest",
+        text: message.body,
+        messageId: `<${message.id}@aquagest.local>`,
+      });
+      transport.close();
+      return { ok: true, reference: result.messageId || message.id };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Falha no envio SMTP." };
+    }
+  }
+  const endpoint = env("SMS_GATEWAY_URL");
+  const token = env("SMS_GATEWAY_TOKEN");
+  const sender = env("SMS_SENDER_ID");
 
   if (!endpoint || !token || !sender) {
     return {
@@ -127,7 +157,7 @@ Deno.serve(async (request: Request) => {
   const outcomes: Array<{ id: string; channel: string; status: string; error?: string }> = [];
 
   for (const message of messages) {
-    const result = await sendMessage(message);
+    const result = await sendMessage(client, message);
     const { error: completeError } = await client.rpc("complete_communication_outbox", {
       p_message_id: message.id,
       p_success: result.ok,
