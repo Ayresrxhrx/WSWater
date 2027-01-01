@@ -210,12 +210,12 @@ function zoneRing(geometry:any):number[][]{
 }
 function ZoneMapEditor({initial,onChange}:{initial:number[][];onChange:(ring:number[][])=>void}){
  const node=useRef<HTMLDivElement>(null),mapRef=useRef<maplibregl.Map|null>(null),ringRef=useRef<number[][]>(initial);
- const [ring,R]=useState<number[][]>(initial),[mapError,E]=useState('');
+ const [ring,R]=useState<number[][]>(initial),[mapError,E]=useState(''),[searchTerm,ST]=useState(''),[searchResults,SR]=useState<any[]>([]),[searchBusy,SB]=useState(false);
  const update=(next:number[][])=>{ringRef.current=next;R(next);onChange(next)};
  useEffect(()=>{
   if(!node.current||mapRef.current)return;
   const center=initial.length?[initial.reduce((s,p)=>s+p[0],0)/initial.length,initial.reduce((s,p)=>s+p[1],0)/initial.length] as [number,number]:[35.0,-18.5] as [number,number];
-  const map=new maplibregl.Map({container:node.current,style:'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',center,zoom:initial.length?13:6});
+  const map=new maplibregl.Map({container:node.current,style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',center,zoom:initial.length?13:6});
   map.addControl(new maplibregl.NavigationControl(),'top-right');
   map.on('load',()=>{
    map.addSource('zone-drawing',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -229,8 +229,10 @@ function ZoneMapEditor({initial,onChange}:{initial:number[][];onChange:(ring:num
   return()=>{map.remove();mapRef.current=null};
  },[]);
  useEffect(()=>{const map=mapRef.current;if(!map?.isStyleLoaded()||!map.getSource('zone-drawing'))return;const points=ring;const coords=points.length>=3?[...points,points[0]]:points;const geometry=points.length>=3?{type:'Polygon',coordinates:[coords]}:points.length>=2?{type:'LineString',coordinates:coords}:null;(map.getSource('zone-drawing') as maplibregl.GeoJSONSource).setData(geometry?{type:'Feature',properties:{},geometry} as any:{type:'FeatureCollection',features:[]})},[ring]);
+ const searchPlace=async()=>{const term=searchTerm.trim();if(term.length<3)return;SB(true);E('');try{const response=await fetch('https://photon.komoot.io/api/?q='+encodeURIComponent(term)+'&limit=8&lang=pt');if(!response.ok)throw new Error('O serviço de pesquisa de locais está indisponível.');const data=await response.json();SR((data.features||[]).map((x:any)=>({name:x.properties?.name||x.properties?.street||'Local sem nome',label:[x.properties?.street,x.properties?.district,x.properties?.city,x.properties?.state,x.properties?.country].filter(Boolean).join(', '),lng:x.geometry?.coordinates?.[0],lat:x.geometry?.coordinates?.[1]})).filter((x:any)=>Number.isFinite(x.lat)&&Number.isFinite(x.lng)))}catch(err:any){E(err.message||'Não foi possível pesquisar o local.')}finally{SB(false)}};
+ const selectPlace=(place:any)=>{mapRef.current?.flyTo({center:[place.lng,place.lat],zoom:16,duration:700});SR([]);ST(place.label||place.name)};
  const undo=()=>update(ring.slice(0,-1)),clear=()=>update([]);
- return <div className="zone-map-editor"><div ref={node} className="zone-map-canvas"/><div className="zone-map-toolbar"><span><b>{ring.length}</b> ponto(s) · {ring.length<3?'Adiciona pelo menos 3 pontos para fechar a zona.':'Área desenhada — podes ajustar adicionando ou removendo pontos.'}</span><button type="button" className="secondary" onClick={undo} disabled={!ring.length}>Desfazer ponto</button><button type="button" className="secondary" onClick={clear} disabled={!ring.length}>Limpar desenho</button></div>{mapError&&<ErrorText value={mapError}/>}</div>;
+ return <div className="zone-map-editor"><form className="zone-place-search" onSubmit={e=>{e.preventDefault();void searchPlace()}}><input value={searchTerm} onChange={e=>ST(e.target.value)} placeholder="Pesquisar bairro, escola, mercado, rua ou referência local…"/><button type="submit" className="secondary" disabled={searchBusy||searchTerm.trim().length<3}>{searchBusy?'A procurar…':'Pesquisar local'}</button></form>{searchResults.length>0&&<div className="zone-place-results">{searchResults.map((place:any,i:number)=><button type="button" key={i} onClick={()=>selectPlace(place)}><b>{place.name}</b><small>{place.label}</small></button>)}</div>}<div ref={node} className="zone-map-canvas"/><div className="zone-map-toolbar"><span><b>{ring.length}</b> ponto(s) · {ring.length<3?'Adiciona pelo menos 3 pontos para fechar a zona.':'Área desenhada — podes ajustar adicionando ou removendo pontos.'}</span><button type="button" className="secondary" onClick={undo} disabled={!ring.length}>Desfazer ponto</button><button type="button" className="secondary" onClick={clear} disabled={!ring.length}>Limpar desenho</button></div>{mapError&&<ErrorText value={mapError}/>}</div>;
 }
 function ZonesModule({org,role}:{org:Org;role:string}){
  const [rows,R]=useState<any[]>([]),[open,O]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[editing,ED]=useState<any|null>(null),[ring,RG]=useState<number[][]>([]),[f,F]=useState({zone_code:'',name:'',zone_type:'distribution',description:'',target_pressure_bar:''});
