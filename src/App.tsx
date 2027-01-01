@@ -132,8 +132,8 @@ function Payments({org}:{org:Org}) {
   if(!supabase)return;
   L(true);E('');
   const [legacy,receipts,debt]=await Promise.all([
-   supabase.from('payments').select('id,receipt_id,paid_at,amount,payment_method,reference,status,customers(full_name,customer_code,phone,address,locality,tax_number),invoices(invoice_number,consumption_m3)').eq('org_id',org.id).is('receipt_id',null).order('paid_at',{ascending:false}).limit(500),
-   supabase.from('payment_receipts').select('id,receipt_number,total_amount,payment_method,reference,cash_received,change_due,created_at,customers(full_name,customer_code,phone,address,locality,tax_number),payments(amount,invoice_id,invoices(invoice_number,consumption_m3,issue_date,due_date))').eq('org_id',org.id).order('created_at',{ascending:false}).limit(500),
+   supabase.from('payments').select('id,receipt_id,paid_at,amount,payment_method,reference,status,customers(full_name,customer_code,phone,address,locality,tax_number,supply_zones(name,zone_code)),invoices(invoice_number,consumption_m3)').eq('org_id',org.id).is('receipt_id',null).order('paid_at',{ascending:false}).limit(500),
+   supabase.from('payment_receipts').select('id,receipt_number,total_amount,payment_method,reference,cash_received,change_due,created_at,customers(full_name,customer_code,phone,address,locality,tax_number,supply_zones(name,zone_code)),payments(amount,invoice_id,invoices(invoice_number,consumption_m3,issue_date,due_date))').eq('org_id',org.id).order('created_at',{ascending:false}).limit(500),
    supabase.from('invoices').select('id').eq('org_id',org.id).gt('balance_due',0).in('status',['issued','partially_paid','overdue'])
   ]);
   const failure=legacy.error||receipts.error||debt.error;
