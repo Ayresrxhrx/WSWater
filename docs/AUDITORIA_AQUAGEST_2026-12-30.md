@@ -74,3 +74,40 @@ A primeira compilação do novo terminal falhou por dois erros TypeScript: confl
 ## Critério de conclusão
 
 O código passou a verificação de compilação TypeScript/Vite e as migrações de pagamento foram aplicadas e verificadas. Isto reduz os erros conhecidos, mas não é uma garantia absoluta de ausência de defeitos em todos os cenários. Antes da operação financeira real, é necessário testar o fluxo com consumidores e facturas de teste, validar recibos e trocos, e activar a protecção de palavras-passe comprometidas.
+
+
+## Revisão funcional adicional — 1 de Janeiro de 2027
+
+### Facturação e permissões
+- Corrigidas as políticas RLS de late_fee_policies para permitir criação e actualização apenas por proprietário, administrador, gestor e financeiro.
+- A taxa fixa do tarifário passou a representar um **mínimo de cobrança**: o subtotal é o maior valor entre consumo calculado e taxa mínima. Quando necessário, a factura discrimina o complemento até ao mínimo; o valor fixo não é somado ao consumo.
+- A configuração de papel A4, 80 mm ou 58 mm é guardada no perfil da organização e aplicada aos documentos de facturação/recebimento.
+
+### Contas e separação de perfis
+- O ecrã Equipa apresenta apenas funções internas da organização e mostra os nomes de perfil em português.
+- A função invite-member foi actualizada e publicada para criar uma conta com email e senha inicial, associando-a directamente ao perfil de colaborador. O endpoint exige JWT, valida a função do criador, não permite ao administrador criar outro administrador e não altera a senha de contas já existentes.
+- A consulta de integridade efectuada não encontrou utilizadores ligados simultaneamente a registos de clientes e membros da equipa na organização ligada.
+
+### GIS e reservatórios
+- O editor de zonas permite desenhar polígonos clicando no mapa, desfazer pontos, limpar o desenho e pesquisar ruas, bairros, escolas e referências locais através do serviço de geocodificação.
+- O ecrã principal de zonas apresenta o mapa com os polígonos guardados; clicar numa zona abre a edição.
+- O mapa GIS principal apresenta zonas, activos, nós e segmentos de rede.
+- O cadastro de reservatórios cria um activo georreferenciado com capacidade e localização seleccionada no mapa.
+- A cartografia e o geocodificador dependem de serviços externos e da cobertura OpenStreetMap disponível em cada local.
+
+### Inventário e relatórios
+- Produtos distinguem artigos para venda de materiais de armazém e incluem descrição, código de barras, categoria, preço de venda e armazém.
+- Foram adicionadas categorias e métodos de pagamento configuráveis, vendas POS, recibos imprimíveis e baixa transaccional de stock.
+- O saldo por armazém é sincronizado com movimentos e vendas; as vendas validam permissões, método, referência quando exigida e stock disponível.
+- Os relatórios passaram a incluir inventário, reservatórios e qualidade da água, exportação CSV compatível com Excel e impressão PDF.
+
+### Leitura e UX
+- A validação lista apenas leituras criadas por utilizadores com perfil Leiturista.
+- Foram removidas da navegação as páginas secundárias indicadas: Rotas, Manutenção Avançada, Manutenção Preventiva, Compras e Fornecedores, Produção e Rede, Financeiro e Contabilidade e Atendimento e Clientes.
+- Categorias e estados operacionais passaram a ter rótulos portugueses em várias áreas.
+
+### Validação ainda necessária
+- A compilação CI e a geração do instalador Windows devem concluir no último commit antes da distribuição.
+- Não foram executados testes browser ponta a ponta com dados de teste para venda, pagamento, factura ou impressão física. Não foi feito ainda um teste real em Android; a responsividade foi tratada em CSS, mas precisa de validação num dispositivo.
+- A geocodificação de escolas e pequenas referências depende de essas entidades existirem na base de dados cartográfica do fornecedor.
+- Para venda em vários armazéns, os saldos por localização devem ser confirmados com uma transferência de stock de teste antes da operação diária.
