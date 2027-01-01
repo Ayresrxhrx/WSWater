@@ -9,6 +9,8 @@ type ModuleTab='Contratos & Ligações'|'Ciclos de Facturação'|'Planos de Paga
 const money=(value:any)=>new Intl.NumberFormat('pt-MZ',{style:'currency',currency:'MZN'}).format(Number(value)||0);
 const date=(value:any)=>value?new Date(value).toLocaleString('pt-MZ'):'—';
 const day=(value:any)=>value?new Date(value).toLocaleDateString('pt-MZ'):'—';
+const ptEnum=(value:any)=>({active:'Activo',inactive:'Inactivo',maintenance:'Em manutenção',open:'Aberto',assigned:'Atribuído',in_progress:'Em curso',completed:'Concluído',cancelled:'Cancelado',pending:'Pendente',submitted:'Submetido',approved:'Aprovado',rejected:'Rejeitado',manual:'Manual',automatic:'Automático'} as Record<string,string>)[String(value)]||String(value??'—').replaceAll('_',' ');
+
 const uid=()=>crypto.randomUUID();
 const code=(prefix:string)=>prefix+'-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+uid().slice(0,6).toUpperCase();
 const csv=(name:string,rows:any[])=>{
