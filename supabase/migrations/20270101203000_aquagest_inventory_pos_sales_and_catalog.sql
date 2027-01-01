@@ -1,0 +1,76 @@
+-- Inventory catalog and point-of-sale schema. Sales are committed through the
+-- record_inventory_sale RPC so stock and receipt records change atomically.
+alter table public.inventory_items add column if not exists description text;
+alter table public.inventory_items add column if not exists barcode text;
+alter table public.inventory_items add column if not exists product_type text not null default 'warehouse';
+alter table public.inventory_items add column if not exists sale_price numeric(14,2) not null default 0;
+alter table public.inventory_items add column if not exists stock_location_id uuid references public.stock_locations(id);
+alter table public.inventory_items add column if not exists is_active boolean not null default true;
+alter table public.inventory_items drop constraint if exists inventory_items_product_type_check;
+alter table public.inventory_items add constraint inventory_items_product_type_check check(product_type in ('sale','warehouse'));
+alter table public.inventory_items drop constraint if exists inventory_items_sale_price_check;
+alter table public.inventory_items add constraint inventory_items_sale_price_check check(sale_price>=0);
+create table if not exists public.inventory_categories(id uuid primary key default gen_random_uuid(),org_id uuid not null references public.organizations(id) on delete cascade,name text not null check(char_length(trim(name)) between 2 and 80),is_active boolean not null default true,created_at timestamptz not null default now(),unique(org_id,name),unique(id,org_id));
+create table if not exists public.inventory_payment_methods(id uuid primary key default gen_random_uuid(),org_id uuid not null references public.organizations(id) on delete cascade,name text not null check(char_length(trim(name)) between 2 and 60),code text not null,requires_reference boolean not null default false,is_active boolean not null default true,created_at timestamptz not null default now(),unique(org_id,code),unique(id,org_id));
+create table if not exists public.inventory_sales(id uuid primary key default gen_random_uuid(),org_id uuid not null references public.organizations(id) on delete cascade,sale_number text not null default ('VEN-'||to_char(now(),'YYYYMMDD')||'-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,7))),location_id uuid not null references public.stock_locations(id),customer_id uuid references public.customers(id),payment_method_id uuid not null references public.inventory_payment_methods(id),payment_reference text,subtotal numeric(14,2) not null check(subtotal>=0),total_amount numeric(14,2) not null check(total_amount>=0),status text not null default 'confirmed' check(status in ('confirmed','cancelled')),created_by uuid not null references auth.users(id),created_at timestamptz not null default now(),unique(org_id,sale_number),unique(id,org_id));
+create table if not exists public.inventory_sale_items(id uuid primary key default gen_random_uuid(),org_id uuid not null references public.organizations(id) on delete cascade,sale_id uuid not null,item_id uuid not null references public.inventory_items(id),description text not null,quantity numeric(14,3) not null check(quantity>0),unit_price numeric(14,2) not null check(unit_price>=0),line_total numeric(14,2) not null check(line_total>=0),foreign key(sale_id,org_id) references public.inventory_sales(id,org_id) on delete cascade);
+create index if not exists inventory_sales_org_created_idx on public.inventory_sales(org_id,created_at desc);
+create index if not exists inventory_sale_items_sale_idx on public.inventory_sale_items(org_id,sale_id);
+create unique index if not exists stock_balances_org_location_item_uidx on public.stock_balances(org_id,location_id,item_id);
+insert into public.inventory_payment_methods(org_id,name,code,requires_reference) select o.id,v.name,v.code,v.requires_reference from public.organizations o cross join (values('Dinheiro','cash',false),('M-Pesa','mpesa',true),('e-Mola','emola',true),('mKesh','mkesh',true),('Cartão','card',true),('Transferência bancária','bank_transfer',true)) v(name,code,requires_reference) where not exists(select 1 from public.inventory_payment_methods m where m.org_id=o.id);
+insert into public.stock_locations(org_id,location_code,name,location_type,is_default,is_active) select o.id,'ARM-PRINCIPAL','Armazém Principal','warehouse',true,true from public.organizations o where not exists(select 1 from public.stock_locations l where l.org_id=o.id and l.is_default=true);
+update public.inventory_items i set stock_location_id=l.id from public.stock_locations l where i.org_id=l.org_id and i.stock_location_id is null and l.is_default=true;
+insert into public.stock_balances(org_id,location_id,item_id,quantity) select i.org_id,i.stock_location_id,i.id,i.quantity from public.inventory_items i where i.stock_location_id is not null on conflict(org_id,location_id,item_id) do nothing;
+alter table public.inventory_categories enable row level security;
+alter table public.inventory_payment_methods enable row level security;
+alter table public.inventory_sales enable row level security;
+alter table public.inventory_sale_items enable row level security;
+drop policy if exists inventory_categories_select on public.inventory_categories;
+create policy inventory_categories_select on public.inventory_categories for select to authenticated using(private.has_org_role(org_id,null));
+drop policy if exists inventory_payment_methods_select on public.inventory_payment_methods;
+create policy inventory_payment_methods_select on public.inventory_payment_methods for select to authenticated using(private.has_org_role(org_id,null));
+drop policy if exists inventory_sales_select on public.inventory_sales;
+create policy inventory_sales_select on public.inventory_sales for select to authenticated using(private.has_org_role(org_id,null));
+drop policy if exists inventory_sale_items_select on public.inventory_sale_items;
+create policy inventory_sale_items_select on public.inventory_sale_items for select to authenticated using(private.has_org_role(org_id,null));
+revoke all on public.inventory_categories,public.inventory_payment_methods,public.inventory_sales,public.inventory_sale_items from anon,authenticated;
+grant select on public.inventory_categories,public.inventory_payment_methods,public.inventory_sales,public.inventory_sale_items to authenticated;
+create or replace function public.record_inventory_sale(p_location_id uuid,p_items jsonb,p_payment_method_id uuid,p_reference text default null,p_customer_id uuid default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare v_org uuid;v_user uuid:=auth.uid();v_method public.inventory_payment_methods%rowtype;v_sale uuid;v_number text;v_total numeric(14,2):=0;v_item jsonb;v_product public.inventory_items%rowtype;v_qty numeric(14,3);v_price numeric(14,2);v_balance numeric(14,3);v_line numeric(14,2);v_count integer:=0;
+begin
+if v_user is null then raise exception 'Sessão inválida.';end if;
+if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)=0 or jsonb_array_length(p_items)>100 then raise exception 'Adiciona pelo menos um produto à venda.';end if;
+select org_id into v_org from public.stock_locations where id=p_location_id and is_active;
+if v_org is null then raise exception 'Armazém inválido ou inactivo.';end if;
+if not private.has_org_role(v_org,array['owner','admin','manager','cashier']) then raise exception 'Sem permissão para vender produtos.';end if;
+select * into v_method from public.inventory_payment_methods where id=p_payment_method_id and org_id=v_org and is_active;
+if not found then raise exception 'Método de pagamento inválido.';end if;
+if v_method.requires_reference and nullif(trim(coalesce(p_reference,'')),'') is null then raise exception 'Este método exige referência de pagamento.';end if;
+if p_customer_id is not null and not exists(select 1 from public.customers where id=p_customer_id and org_id=v_org) then raise exception 'Cliente não pertence à organização.';end if;
+insert into public.inventory_sales(org_id,location_id,customer_id,payment_method_id,payment_reference,subtotal,total_amount,created_by) values(v_org,p_location_id,p_customer_id,p_payment_method_id,nullif(trim(p_reference),''),0,0,v_user) returning id,sale_number into v_sale,v_number;
+for v_item in select value from jsonb_array_elements(p_items) loop
+if nullif(v_item->>'item_id','') is null then raise exception 'Produto inválido na venda.';end if;
+v_qty:=nullif(v_item->>'quantity','')::numeric;
+if v_qty is null or v_qty<=0 or v_qty>999999999 then raise exception 'Quantidade inválida.';end if;
+select * into v_product from public.inventory_items where id=(v_item->>'item_id')::uuid and org_id=v_org for update;
+if not found or not v_product.is_active or v_product.product_type<>'sale' then raise exception 'Produto não disponível para venda.';end if;
+if v_product.stock_location_id is not null and v_product.stock_location_id<>p_location_id then raise exception 'O produto % pertence a outro armazém.',v_product.name;end if;
+select quantity into v_balance from public.stock_balances where org_id=v_org and location_id=p_location_id and item_id=v_product.id for update;
+if v_balance is null then v_balance:=v_product.quantity;end if;
+if v_balance<v_qty then raise exception 'Stock insuficiente para %. Disponível: %',v_product.name,v_balance;end if;
+v_price:=round(v_product.sale_price,2);v_line:=round(v_qty*v_price,2);v_total:=v_total+v_line;
+update public.stock_balances set quantity=quantity-v_qty,updated_at=now() where org_id=v_org and location_id=p_location_id and item_id=v_product.id;
+if not found then insert into public.stock_balances(org_id,location_id,item_id,quantity) values(v_org,p_location_id,v_product.id,v_balance-v_qty);end if;
+update public.inventory_items set quantity=greatest(0,quantity-v_qty) where id=v_product.id;
+insert into public.inventory_movements(org_id,item_id,movement_type,quantity,reference,notes,created_by) values(v_org,v_product.id,'out',v_qty,v_number,'Venda POS · '+v_method.name,v_user);
+insert into public.inventory_sale_items(org_id,sale_id,item_id,description,quantity,unit_price,line_total) values(v_org,v_sale,v_product.id,v_product.name,v_qty,v_price,v_line);
+v_count:=v_count+1;
+end loop;
+update public.inventory_sales set subtotal=v_total,total_amount=v_total where id=v_sale;
+insert into public.audit_log(org_id,actor_id,action,entity_table,entity_id,details) values(v_org,v_user,'inventory.sale_confirmed','inventory_sales',v_sale,jsonb_build_object('sale_number',v_number,'total',v_total,'lines',v_count,'method',v_method.code,'location_id',p_location_id));
+return jsonb_build_object('sale_id',v_sale,'sale_number',v_number,'total_amount',v_total,'lines',v_count);
+end $$;
+revoke all on function public.record_inventory_sale(uuid,jsonb,uuid,text,uuid) from public,anon;
+grant execute on function public.record_inventory_sale(uuid,jsonb,uuid,text,uuid) to authenticated;
+notify pgrst,'reload schema';
