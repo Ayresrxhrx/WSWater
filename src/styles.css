@@ -284,3 +284,6 @@ table th { position: sticky; top: 0; z-index: 1; }
 .zone-place-results b{font-size:10px}
 .zone-place-results small{font-size:9px;color:#82939a}
 @media(max-width:560px){.zone-place-search{grid-template-columns:1fr}.zone-place-search button{width:100%}}
+
+.zone-overview-canvas{height:min(62vh,650px);min-height:390px;border:1px solid #dce7eb;border-radius:10px;overflow:hidden;background:#eaf0f2}
+@media(max-width:640px){.zone-overview-canvas{height:55vh;min-height:330px}}
